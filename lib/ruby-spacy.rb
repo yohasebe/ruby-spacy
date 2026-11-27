@@ -348,7 +348,7 @@ module Spacy
     # Generates a syntax tree in rsyntaxtree bracket notation, or renders it
     # with the rsyntaxtree gem.
     #
-    # Requires the rsyntaxtree gem (>= 2.9.0) at call time (it is a soft
+    # Requires the rsyntaxtree gem (>= 2.10.0) at call time (it is a soft
     # dependency; install it with `gem install rsyntaxtree`). The doc must
     # contain a single sentence; for a multi-sentence doc, use
     # `doc.sents.map { |s| s.syntax_tree }`.

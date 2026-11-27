@@ -12,8 +12,8 @@ module Spacy
     STYLES = %i[projection chunks].freeze
 
     # Oldest rsyntaxtree with everything used here: RSyntaxTree.escape,
-    # leaf_align, leafstyle "dashed", and highlighted paths (+=)
-    MIN_RSYNTAXTREE = "2.9.0"
+    # OPTION_KEYS, leaf_align, leafstyle "dashed", and highlighted paths (+=)
+    MIN_RSYNTAXTREE = "2.10.0"
 
     # rsyntaxtree drawing defaults chosen for the wide, shallow trees produced
     # here: the words line up on the bottom row so the sentence reads straight
@@ -49,9 +49,7 @@ module Spacy
         ensure_rsyntaxtree!
         format = format.to_sym
         style = style.to_sym
-        # rsyntaxtree reads option values as strings and takes some Symbols
-        # (e.g. direction: :ltr) for an unknown value, silently drawing the default
-        render_opts = render_opts.to_h { |k, v| [k.to_sym, v.is_a?(Symbol) ? v.to_s : v] }
+        render_opts = render_opts.transform_keys(&:to_sym)
         validate_options!(format, style, render_opts)
 
         bracket = bracket_for(source, style: style, morphology: morphology,
@@ -62,7 +60,7 @@ module Spacy
         # unless the caller says otherwise. A tree laid out left to right
         # stacks the leaves down the page, where the script's direction plays
         # no part. The notation itself is unaffected
-        if rtl?(source) && render_opts[:direction] != "ltr"
+        if rtl?(source) && render_opts[:direction].to_s != "ltr"
           render_opts = { mirror: "on" }.merge(render_opts)
         end
         render(bracket, format, render_opts)
@@ -108,21 +106,15 @@ module Spacy
         if render_opts.key?(:hyphen)
           raise ArgumentError, "hyphen: cannot be overridden (the notation is escaped for hyphen: :literal)"
         end
-        unknown = render_opts.keys - option_keys
+        unknown = render_opts.keys - ::OPTION_KEYS
         unless unknown.empty?
           raise ArgumentError,
-                "unknown rsyntaxtree option(s): #{unknown.join(', ')} (valid: #{option_keys.join(', ')})"
+                "unknown rsyntaxtree option(s): #{unknown.join(', ')} (valid: #{::OPTION_KEYS.join(', ')})"
         end
         if format == :bracket && !render_opts.empty?
           raise ArgumentError,
                 "drawing options (#{render_opts.keys.join(', ')}) have no effect with format: :bracket"
         end
-      end
-
-      # The option names rsyntaxtree accepts. Versions before OPTION_KEYS
-      # offer only DEFAULT_OPTS, which lacks the options without a default
-      def option_keys
-        defined?(::OPTION_KEYS) ? ::OPTION_KEYS : ::DEFAULT_OPTS.keys
       end
 
       def render(bracket, format, render_opts)

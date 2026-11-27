@@ -304,7 +304,7 @@ Output:
 
 → [rsyntaxtree](https://github.com/yohasebe/rsyntaxtree)
 
-`Doc#syntax_tree` (and `Span#syntax_tree`) converts the parse into rsyntaxtree bracket notation and can render it as an image. rsyntaxtree (>= 2.9.0) is an optional dependency: `gem install rsyntaxtree`.
+`Doc#syntax_tree` (and `Span#syntax_tree`) converts the parse into rsyntaxtree bracket notation and can render it as an image. rsyntaxtree (>= 2.10.0) is an optional dependency: `gem install rsyntaxtree`.
 
 ```ruby
 require "ruby-spacy"
