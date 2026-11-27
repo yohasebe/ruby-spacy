@@ -24,8 +24,7 @@ module Spacy
     # @param base_url [String] API endpoint; include the version path
     #   (e.g., "http://localhost:11434/v1" for Ollama)
     def initialize(access_token:, timeout: DEFAULT_TIMEOUT, base_url: API_ENDPOINT)
-      super(base_url: base_url, timeout: timeout)
-      @access_token = access_token
+      super(base_url: base_url, access_token: access_token, timeout: timeout)
     end
 
     # Sends a chat completion request with optional tools support.

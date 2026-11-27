@@ -18,8 +18,7 @@ module Spacy
     # @param timeout [Integer] request timeout in seconds
     # @param base_url [String] API endpoint override
     def initialize(access_token:, timeout: DEFAULT_TIMEOUT, base_url: API_ENDPOINT)
-      super(base_url: base_url, timeout: timeout)
-      @access_token = access_token
+      super(base_url: base_url, access_token: access_token, timeout: timeout)
     end
 
     # Sends a Messages API request.

@@ -1247,12 +1247,13 @@ class SpacyTest < Minitest::Test
   # LLM clients against a local stub server (no network / API key)
   # ============================
 
-  # Serves the given [status, body_hash] responses sequentially over HTTP.
+  # Serves the given [status, body_hash, extra_headers] responses sequentially
+  # over HTTP; extra_headers is optional.
   def with_stub_llm_server(responses)
     server = TCPServer.new("127.0.0.1", 0)
     port = server.addr[1]
     thread = Thread.new do
-      responses.each do |status, body|
+      responses.each do |status, body, headers|
         client = server.accept
         content_length = 0
         while (line = client.gets)
@@ -1262,7 +1263,8 @@ class SpacyTest < Minitest::Test
         end
         client.read(content_length) if content_length.positive?
         json = body.to_json
-        client.write("HTTP/1.1 #{status} X\r\nContent-Type: application/json\r\n" \
+        extra = (headers || {}).map { |key, value| "#{key}: #{value}\r\n" }.join
+        client.write("HTTP/1.1 #{status} X\r\nContent-Type: application/json\r\n#{extra}" \
                      "Content-Length: #{json.bytesize}\r\nConnection: close\r\n\r\n#{json}")
         client.close
       end
@@ -1281,6 +1283,98 @@ class SpacyTest < Minitest::Test
       response = client.chat(model: "stub-model", messages: [{ role: "user", content: "hi" }])
       assert_equal "hello from stub", response.dig("choices", 0, "message", "content")
     end
+  end
+
+  # Runs one rate-limited request followed by a success and returns the
+  # seconds the client waited in between, without actually waiting.
+  def retry_wait_for(retry_after)
+    chat_response = { "choices" => [{ "message" => { "content" => "ok" } }] }
+    waits = []
+    with_stub_llm_server([[429, {}, { "Retry-After" => retry_after }], [200, chat_response]]) do |port|
+      client = Spacy::OpenAIClient.new(access_token: "dummy",
+                                       base_url: "http://127.0.0.1:#{port}/v1")
+      client.stub :sleep, ->(seconds) { waits << seconds } do
+        client.chat(model: "stub-model", messages: [{ role: "user", content: "hi" }])
+      end
+    end
+    assert_equal 1, waits.size
+    waits.first
+  end
+
+  def test_llm_client_honors_retry_after_seconds
+    assert_equal 2.0, retry_wait_for("2")
+  end
+
+  def test_llm_client_caps_retry_after
+    limit = Spacy::LLMClientBase::MAX_RETRY_DELAY
+    assert_equal limit, retry_wait_for((limit * 100).to_s)
+  end
+
+  def test_llm_client_accepts_retry_after_http_date
+    limit = Spacy::LLMClientBase::MAX_RETRY_DELAY
+    assert_equal limit, retry_wait_for((Time.now + limit * 100).httpdate)
+    assert_equal 0, retry_wait_for((Time.now - 3600).httpdate)
+    # An HTTP date has whole seconds, so ten seconds ahead is just over nine
+    assert_in_delta 9.5, retry_wait_for((Time.now + 10).httpdate), 0.6
+  end
+
+  def test_llm_client_backs_off_on_invalid_retry_after
+    base = Spacy::LLMClientBase::BASE_RETRY_DELAY
+    %w[-1 0x20 1e1 soon].each do |value|
+      assert_in_delta base + 0.25, retry_wait_for(value), 0.25, "Retry-After: #{value}"
+    end
+  end
+
+  def test_llm_api_error_masks_api_key
+    key = "secret-key-for-error-test"
+    body = { "error" => { "message" => "Incorrect API key provided: #{key}" } }
+    with_stub_llm_server([[401, body], [401, body]]) do |port|
+      base_url = "http://127.0.0.1:#{port}/v1"
+      error = assert_raises(Spacy::LLMClientBase::APIError) do
+        Spacy::OpenAIClient.new(access_token: key, base_url: base_url)
+                           .chat(model: "stub-model", messages: [{ role: "user", content: "hi" }])
+      end
+      refute_includes error.message, key
+      refute_includes error.response_body.to_s, key
+
+      _out, err = capture_io do
+        assert_nil Spacy::OpenAIHelper.new(access_token: key, base_url: base_url).chat(user: "hi")
+      end
+      assert_includes err, "Incorrect API key provided"
+      refute_includes err, key
+    end
+  end
+
+  def test_llm_inspect_omits_base_url_credentials
+    client = Spacy::OpenAIClient.new(access_token: "dummy",
+                                     base_url: "https://user:url-password@example.com/url-token/v1")
+    assert_includes client.inspect, "https://example.com:443"
+    %w[url-password url-token].each { |secret| refute_includes client.inspect, secret }
+  end
+
+  def test_llm_inspect_omits_api_key
+    key = "secret-key-for-inspect-test"
+    objects = [
+      Spacy::OpenAIClient.new(access_token: key),
+      Spacy::AnthropicClient.new(access_token: key),
+      Spacy::OpenAIHelper.new(access_token: key),
+      Spacy::AnthropicHelper.new(access_token: key)
+    ]
+    objects.each do |object|
+      refute_includes object.inspect, key
+      refute_includes object.pretty_inspect, key
+    end
+  end
+
+  def test_doc_inspect_omits_api_key_after_openai_call
+    key = "secret-key-for-inspect-test"
+    doc = NLP_SM.read("Hello")
+    client = Object.new
+    def client.chat(**_opts) = raise(Spacy::OpenAIClient::APIError, "stubbed")
+    Spacy::OpenAIClient.stub :new, client do
+      capture_io { doc.openai_completion(access_token: key) }
+    end
+    refute_includes doc.inspect, key
   end
 
   def test_openai_client_retries_without_temperature_on_rejection

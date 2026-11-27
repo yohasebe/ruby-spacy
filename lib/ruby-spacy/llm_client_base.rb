@@ -2,6 +2,7 @@
 
 require "net/http"
 require "openssl"
+require "time"
 require "uri"
 require "json"
 
@@ -16,6 +17,14 @@ module Spacy
     MAX_RETRIES = 3
     # Base delay in seconds for exponential backoff between retries
     BASE_RETRY_DELAY = 1
+    # Longest wait in seconds before a retry, whatever the server asks for
+    MAX_RETRY_DELAY = 60
+    # Shortest access token masked in error messages. Shorter values are
+    # placeholders for local servers (e.g. "ollama"), and masking them would
+    # garble messages that mention the same word
+    MIN_REDACTED_LENGTH = 8
+    # What a masked access token reads as
+    REDACTED = "[REDACTED]"
 
     # Raised when an LLM API request fails after retries; carries the HTTP
     # status code and the parsed response body when available.
@@ -29,9 +38,21 @@ module Spacy
       end
     end
 
-    def initialize(base_url:, timeout: DEFAULT_TIMEOUT)
+    def initialize(base_url:, access_token: nil, timeout: DEFAULT_TIMEOUT)
       @base_url = base_url.sub(%r{/\z}, "")
+      @access_token = access_token
       @timeout = timeout
+    end
+
+    # Shows only the scheme, host, and port requests go to. The API key, and
+    # any credentials or tokens in the userinfo or path of +base_url+, are
+    # left out so that they cannot end up in logs or error reports.
+    # @return [String]
+    def inspect
+      uri = URI.parse(@base_url)
+      "#<#{self.class} endpoint=#{"#{uri.scheme}://#{uri.host}:#{uri.port}".inspect}>"
+    rescue URI::InvalidURIError
+      "#<#{self.class}>"
     end
 
     private
@@ -76,25 +97,57 @@ module Spacy
           if [429, 529].include?(response.code.to_i)
             retries += 1
             if retries <= MAX_RETRIES
-              retry_after = response["Retry-After"]&.to_f
-              delay = retry_after || (BASE_RETRY_DELAY * (2**(retries - 1)) + rand * 0.5)
-              sleep delay
+              sleep retry_delay(retries, response["Retry-After"])
               next
             end
-            raise APIError.new("Rate limited after #{MAX_RETRIES} retries",
-                               status_code: response.code.to_i, response_body: response.body)
+            raise api_error("Rate limited after #{MAX_RETRIES} retries", response.code.to_i, response.body)
           end
 
           return handle_response(response)
         rescue Net::OpenTimeout, Net::ReadTimeout, Errno::ECONNREFUSED, Errno::ECONNRESET, SocketError => e
           retries += 1
           if retries <= MAX_RETRIES
-            delay = BASE_RETRY_DELAY * (2**(retries - 1)) + rand * 0.5
-            sleep delay
+            sleep retry_delay(retries)
             next
           end
           raise APIError.new("Network error after #{MAX_RETRIES} retries: #{e.message}")
         end
+      end
+    end
+
+    # Seconds to wait before the given retry: what the server asked for in
+    # Retry-After (seconds or an HTTP date) when it did, exponential backoff
+    # otherwise, and never longer than MAX_RETRY_DELAY.
+    def retry_delay(retries, retry_after = nil)
+      delay = retry_after_seconds(retry_after) || (BASE_RETRY_DELAY * (2**(retries - 1)) + rand * 0.5)
+      delay.clamp(0, MAX_RETRY_DELAY)
+    end
+
+    def retry_after_seconds(value)
+      return nil if value.nil?
+
+      # delay-seconds is a non-negative decimal integer (RFC 9110)
+      return value.to_i if value.match?(/\A\d+\z/)
+
+      Time.httpdate(value) - Time.now
+    rescue ArgumentError
+      nil
+    end
+
+    # An APIError whose message and response body carry no access token, since
+    # an endpoint may echo the key it was sent (e.g. in an authentication error)
+    def api_error(message, status_code, response_body)
+      APIError.new(redact(message), status_code: status_code, response_body: redact(response_body))
+    end
+
+    def redact(value)
+      return value if @access_token.nil? || @access_token.length < MIN_REDACTED_LENGTH
+
+      case value
+      when String then value.gsub(@access_token, REDACTED)
+      when Hash then value.transform_values { |v| redact(v) }
+      when Array then value.map { |v| redact(v) }
+      else value
       end
     end
 
@@ -106,15 +159,15 @@ module Spacy
         body
       when 400..499
         error_message = body.dig("error", "message") || "Client error"
-        raise APIError.new(error_message, status_code: response.code.to_i, response_body: body)
+        raise api_error(error_message, response.code.to_i, body)
       when 500..599
         error_message = body.dig("error", "message") || "Server error"
-        raise APIError.new(error_message, status_code: response.code.to_i, response_body: body)
+        raise api_error(error_message, response.code.to_i, body)
       else
-        raise APIError.new("Unexpected response: #{response.code}", status_code: response.code.to_i, response_body: body)
+        raise api_error("Unexpected response: #{response.code}", response.code.to_i, body)
       end
     rescue JSON::ParserError
-      raise APIError.new("Invalid JSON response", status_code: response.code.to_i, response_body: response.body)
+      raise api_error("Invalid JSON response", response.code.to_i, response.body)
     end
   end
 end

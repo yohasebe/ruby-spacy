@@ -27,13 +27,13 @@ module Spacy
     # @param base_url [String, nil] API endpoint override
     def initialize(access_token: nil, model: AnthropicClient::DEFAULT_MODEL,
                    max_tokens: 1000, temperature: nil, base_url: nil)
-      @access_token = access_token || ENV["ANTHROPIC_API_KEY"]
-      raise "Error: ANTHROPIC_API_KEY is not set" unless @access_token
+      access_token ||= ENV["ANTHROPIC_API_KEY"]
+      raise "Error: ANTHROPIC_API_KEY is not set" unless access_token
 
       @model = model
       @default_max_tokens = max_tokens
       @default_temperature = temperature
-      @client = AnthropicClient.new(access_token: @access_token,
+      @client = AnthropicClient.new(access_token: access_token,
                                     base_url: base_url || AnthropicClient::API_ENDPOINT)
     end
 

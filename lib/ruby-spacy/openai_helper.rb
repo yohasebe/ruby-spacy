@@ -35,13 +35,13 @@ module Spacy
     def initialize(access_token: nil, model: OpenAIClient::DEFAULT_MODEL,
                    max_completion_tokens: 1000, max_tokens: nil,
                    temperature: nil, base_url: nil)
-      @access_token = access_token || ENV["OPENAI_API_KEY"]
-      raise "Error: OPENAI_API_KEY is not set" unless @access_token
+      access_token ||= ENV["OPENAI_API_KEY"]
+      raise "Error: OPENAI_API_KEY is not set" unless access_token
 
       @model = model
       @default_max_completion_tokens = max_tokens || max_completion_tokens
       @default_temperature = temperature
-      @client = OpenAIClient.new(access_token: @access_token,
+      @client = OpenAIClient.new(access_token: access_token,
                                  base_url: base_url || OpenAIClient::API_ENDPOINT)
     end
 

@@ -609,8 +609,7 @@ module Spacy
       access_token ||= ENV["OPENAI_API_KEY"]
       raise "Error: OPENAI_API_KEY is not set" unless access_token
 
-      @openai_clients ||= {}
-      @openai_clients[access_token] ||= OpenAIClient.new(access_token: access_token)
+      OpenAIClient.new(access_token: access_token)
     end
 
     public
