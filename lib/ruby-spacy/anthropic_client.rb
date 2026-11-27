@@ -10,7 +10,7 @@ module Spacy
     # Messages API version header value
     ANTHROPIC_VERSION = "2023-06-01"
     # Default model for chat requests
-    DEFAULT_MODEL = "claude-sonnet-5"
+    DEFAULT_MODEL = "claude-sonnet-5-5"
     # (see LLMClientBase::APIError)
     APIError = LLMClientBase::APIError
 
@@ -27,15 +27,17 @@ module Spacy
     # Claude models (Opus 4.7+) reject it; the request is then retried once
     # without it.
     #
-    # @param model [String] The model to use (e.g., "claude-sonnet-5")
+    # @param model [String] The model to use (e.g., "claude-sonnet-5-5")
     # @param messages [Array<Hash>] The conversation messages
     # @param system [String, nil] System prompt (top-level parameter)
-    # @param max_tokens [Integer] Maximum tokens in the response (required by the API)
+    # @param max_tokens [Integer] Maximum tokens in the response, thinking
+    #   included (required by the API)
     # @param temperature [Float, nil] Sampling temperature (omitted when nil)
     # @param output_config [Hash, nil] Output configuration, e.g.
-    #   { format: { type: "json_schema", schema: {...} } } for structured outputs
+    #   { format: { type: "json_schema", schema: {...} } } for structured
+    #   outputs, or { effort: "low" } for how much the model thinks
     # @return [Hash] The API response
-    def messages(model:, messages:, system: nil, max_tokens: 1000, temperature: nil, output_config: nil)
+    def messages(model:, messages:, system: nil, max_tokens: DEFAULT_MAX_TOKENS, temperature: nil, output_config: nil)
       body = {
         model: model,
         max_tokens: max_tokens,

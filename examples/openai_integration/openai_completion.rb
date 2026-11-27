@@ -10,9 +10,8 @@ nlp = Spacy::Language.new("en_core_web_sm")
 doc = nlp.read("Vladimir Nabokov was a")
 
 # default parameter values
-# max_tokens: 1000
-# temperature: 0.7
-# model: "gpt-4o-mini"
+# max_completion_tokens: 4000
+# model: "gpt-6-luna"
 res = doc.openai_completion(access_token: api_key)
 puts res
 

@@ -13,7 +13,7 @@ module Spacy
     # Default OpenAI API endpoint
     API_ENDPOINT = "https://api.openai.com/v1"
     # Default model for chat requests
-    DEFAULT_MODEL = "gpt-5-mini"
+    DEFAULT_MODEL = "gpt-6-luna"
     # Default model for embeddings requests
     DEFAULT_EMBEDDINGS_MODEL = "text-embedding-3-small"
     # (see LLMClientBase::APIError)
@@ -33,21 +33,27 @@ module Spacy
     # model rejects it (e.g., GPT-5 series and o-series models), the request
     # is retried once without it.
     #
-    # @param model [String] The model to use (e.g., "gpt-5-mini")
+    # @param model [String] The model to use (e.g., "gpt-6-luna")
     # @param messages [Array<Hash>] The conversation messages
-    # @param max_completion_tokens [Integer] Maximum tokens in the response
+    # @param max_completion_tokens [Integer] Maximum tokens in the response,
+    #   reasoning tokens included
     # @param temperature [Float, nil] Sampling temperature (omitted when nil)
+    # @param reasoning_effort [String, nil] How much a reasoning model reasons
+    #   ("none", "low", "medium", "high", ...; omitted when nil). Some models
+    #   call tools on Chat Completions only with "none"
     # @param tools [Array<Hash>, nil] Tool definitions for function calling
     # @param tool_choice [String, Hash, nil] Tool selection strategy
     # @param response_format [Hash, nil] Response format specification (e.g., { type: "json_object" })
     # @return [Hash] The API response
-    def chat(model:, messages:, max_completion_tokens: 1000, temperature: nil, tools: nil, tool_choice: nil, response_format: nil)
+    def chat(model:, messages:, max_completion_tokens: DEFAULT_MAX_TOKENS, temperature: nil,
+             reasoning_effort: nil, tools: nil, tool_choice: nil, response_format: nil)
       body = {
         model: model,
         messages: messages,
         max_completion_tokens: max_completion_tokens
       }
       body[:temperature] = temperature unless temperature.nil?
+      body[:reasoning_effort] = reasoning_effort if reasoning_effort
 
       if tools && !tools.empty?
         body[:tools] = tools

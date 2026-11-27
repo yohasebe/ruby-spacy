@@ -17,6 +17,10 @@ module Spacy
     MAX_RETRIES = 3
     # Base delay in seconds for exponential backoff between retries
     BASE_RETRY_DELAY = 1
+    # Default cap on the tokens a response may generate. Reasoning models count
+    # their reasoning toward it, so it leaves room beyond the visible answer;
+    # only the tokens actually generated are billed
+    DEFAULT_MAX_TOKENS = 4000
     # Longest wait in seconds before a retry, whatever the server asks for
     MAX_RETRY_DELAY = 60
     # Shortest access token masked in error messages. Shorter values are

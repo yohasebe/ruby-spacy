@@ -691,8 +691,8 @@ nlp = Spacy::Language.new("en_core_web_sm")
 doc = nlp.read("The Beatles released 12 studio albums")
 
 # default parameter values
-# max_completion_tokens: 1000
-# model: "gpt-5-mini"
+# max_completion_tokens: 4000
+# model: "gpt-6-luna"
 res1 = doc.openai_query(
   access_token: api_key,
   prompt: "Translate the text to Japanese."
@@ -716,8 +716,8 @@ nlp = Spacy::Language.new("en_core_web_sm")
 doc = nlp.read("The Beatles were an English rock band formed in Liverpool in 1960.")
 
 # default parameter values
-# max_completion_tokens: 1000
-# model: "gpt-5-mini"
+# max_completion_tokens: 4000
+# model: "gpt-6-luna"
 res = doc.openai_query(
   access_token: api_key,
   prompt: "Extract the topic of the document and list 10 entities (names, concepts, locations, etc.) that are relevant to the topic."
@@ -753,8 +753,8 @@ nlp = Spacy::Language.new("en_core_web_sm")
 doc = nlp.read("The Beatles released 12 studio albums")
 
 # default parameter values
-# max_completion_tokens: 1000
-# model: "gpt-5-mini"
+# max_completion_tokens: 4000
+# model: "gpt-6-luna"
 res = doc.openai_query(
   access_token: api_key,
   prompt: "List token data of each of the words used in the sentence. Add 'meaning' property and value (brief semantic definition) to each token data. Output as a JSON object."
@@ -842,8 +842,8 @@ nlp = Spacy::Language.new("en_core_web_sm")
 doc = nlp.read("The Beatles released 12 studio albums")
 
 # default parameter values
-# max_completion_tokens: 1000
-# model: "gpt-5-mini"
+# max_completion_tokens: 4000
+# model: "gpt-6-luna"
 res = doc.openai_query(
   access_token: api_key,
   prompt: "Generate a tree diagram from the text using given token data. Use the following bracketing style: [S [NP [Det the] [N cat]] [VP [V sat] [PP [P on] [NP the mat]]]"
@@ -884,8 +884,8 @@ nlp = Spacy::Language.new("en_core_web_sm")
 doc = nlp.read("Vladimir Nabokov was a")
 
 # default parameter values
-# max_completion_tokens: 1000
-# model: "gpt-5-mini"
+# max_completion_tokens: 4000
+# model: "gpt-6-luna"
 res = doc.openai_completion(access_token: api_key)
 puts res
 ```
@@ -934,7 +934,7 @@ require "ruby-spacy"
 nlp = Spacy::Language.new("en_core_web_sm")
 doc = nlp.read("Apple Inc. was founded by Steve Jobs in California.")
 
-nlp.with_openai(model: "gpt-5-mini") do |ai|
+nlp.with_openai(model: "gpt-6-luna") do |ai|
   result = ai.chat(
     system: "You are a linguistic analyst. Analyze the given linguistic data.",
     user: doc.linguistic_summary
@@ -951,7 +951,7 @@ require "ruby-spacy"
 nlp = Spacy::Language.new("en_core_web_sm")
 texts = ["The bank approved the loan.", "I sat on the river bank."]
 
-nlp.with_openai(model: "gpt-5-mini") do |ai|
+nlp.with_openai(model: "gpt-6-luna") do |ai|
   nlp.pipe(texts).each do |doc|
     result = ai.chat(
       system: "Identify the meaning of 'bank' in one word based on the linguistic context.",
@@ -989,7 +989,7 @@ The `Language#with_llm` block API generalizes `with_openai` to multiple provider
 
 ```ruby
 # Requires the ANTHROPIC_API_KEY environment variable
-# Default model: claude-sonnet-5 (override with model: "...")
+# Default model: claude-sonnet-5-5 (override with model: "...")
 nlp.with_llm(provider: :anthropic) do |ai|
   result = ai.chat(
     system: "You are a linguistic analyst.",
@@ -1044,6 +1044,8 @@ result["entities"].each { |ent| puts "#{ent["text"]} (#{ent["label"]})" }
 ```
 
 **Note on `temperature`:** for all providers, `temperature` is omitted from requests unless you pass it explicitly (`ai.chat(user: "...", temperature: 0.3)`). Models that reject the parameter (e.g., GPT-5 series, o-series, and current Claude models) are automatically retried once without it, so any model works without per-model configuration.
+
+**Reasoning and token limits:** reasoning models count the tokens they spend reasoning toward the response limit, which defaults to 4000 (`max_tokens:`, or `max_completion_tokens:` for OpenAI). To set how much they reason, pass `reasoning_effort:` for OpenAI (`"none"`, `"low"`, `"medium"`, `"high"`, ...) or `effort:` for Anthropic (`"low"` to `"max"`), either when opening the block or per `chat` call. `Doc#openai_query` sends `reasoning_effort: "none"`, which models such as `gpt-6-luna` require to call its `get_tokens` tool through Chat Completions; pass another value, or `nil` to leave it out, for a model that rejects it.
 
 See `examples/llm/` for complete scripts, including a spaCy-vs-LLM NER comparison.
 

@@ -448,7 +448,10 @@ module Spacy
     # @param max_tokens [Integer] Alias for max_completion_tokens (deprecated, for backward compatibility)
     # @param temperature [Float, nil] Sampling temperature (omitted from requests
     #   when nil; models that reject it are retried without it)
-    # @param model [String] The model to use (default: gpt-5-mini)
+    # @param model [String] The model to use (default: gpt-6-luna)
+    # @param reasoning_effort [String, nil] Reasoning effort; "none" by
+    #   default, since models such as gpt-6-luna call tools on Chat
+    #   Completions only without reasoning. nil leaves it out of the request
     # @param messages [Array<Hash>] Conversation history (for recursive tool calls). Note: this array is modified in place when tool calls occur.
     # @param prompt [String, nil] System prompt for the query
     # @return [String, nil] The model's response content
@@ -457,13 +460,14 @@ module Spacy
                      max_tokens: nil,
                      temperature: nil,
                      model: OpenAIClient::DEFAULT_MODEL,
+                     reasoning_effort: "none",
                      messages: [],
                      prompt: nil,
                      response_format: nil,
                      max_tool_call_depth: 5,
                      _tool_call_depth: 0)
       # Support both max_completion_tokens and max_tokens for backward compatibility
-      max_completion_tokens ||= max_tokens || 1000
+      max_completion_tokens ||= max_tokens || LLMClientBase::DEFAULT_MAX_TOKENS
       if messages.empty?
         messages = [
           { role: "system", content: prompt },
@@ -504,6 +508,7 @@ module Spacy
         messages: messages,
         max_completion_tokens: max_completion_tokens,
         temperature: temperature,
+        reasoning_effort: reasoning_effort,
         tools: tools,
         tool_choice: tool_choice,
         response_format: response_format
@@ -547,6 +552,7 @@ module Spacy
           max_completion_tokens: max_completion_tokens,
           temperature: temperature,
           model: model,
+          reasoning_effort: reasoning_effort,
           messages: messages,
           prompt: prompt,
           response_format: response_format,
@@ -568,11 +574,11 @@ module Spacy
     # @param max_tokens [Integer] Alias for max_completion_tokens (deprecated, for backward compatibility)
     # @param temperature [Float, nil] Sampling temperature (omitted from requests
     #   when nil; models that reject it are retried without it)
-    # @param model [String] The model to use (default: gpt-5-mini)
+    # @param model [String] The model to use (default: gpt-6-luna)
     # @return [String, nil] The completed text
     def openai_completion(access_token: nil, max_completion_tokens: nil, max_tokens: nil, temperature: nil, model: OpenAIClient::DEFAULT_MODEL)
       # Support both max_completion_tokens and max_tokens for backward compatibility
-      max_completion_tokens ||= max_tokens || 1000
+      max_completion_tokens ||= max_tokens || LLMClientBase::DEFAULT_MAX_TOKENS
 
       messages = [
         { role: "system", content: "Complete the text input by the user." },
@@ -848,22 +854,26 @@ module Spacy
     # @param max_completion_tokens [Integer] default maximum tokens in responses
     # @param temperature [Float, nil] default sampling temperature (omitted from
     #   requests when nil)
+    # @param reasoning_effort [String, nil] default reasoning effort (omitted
+    #   from requests when nil)
     # @param base_url [String, nil] OpenAI-compatible API endpoint override
     # @yield [OpenAIHelper] the helper instance for making API calls
     # @return [Object] the block's return value
     # @example Batch processing with pipe
-    #   nlp.with_openai(model: "gpt-5-mini") do |ai|
+    #   nlp.with_openai(model: "gpt-6-luna") do |ai|
     #     nlp.pipe(texts).map do |doc|
     #       ai.chat(system: "Analyze.", user: doc.linguistic_summary)
     #     end
     #   end
     def with_openai(access_token: nil, model: OpenAIClient::DEFAULT_MODEL,
-                    max_completion_tokens: 1000, temperature: nil, base_url: nil)
+                    max_completion_tokens: LLMClientBase::DEFAULT_MAX_TOKENS, temperature: nil,
+                    reasoning_effort: nil, base_url: nil)
       helper = OpenAIHelper.new(
         access_token: access_token,
         model: model,
         max_completion_tokens: max_completion_tokens,
         temperature: temperature,
+        reasoning_effort: reasoning_effort,
         base_url: base_url
       )
       yield helper

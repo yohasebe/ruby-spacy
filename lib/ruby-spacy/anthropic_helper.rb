@@ -24,15 +24,19 @@ module Spacy
     # @param max_tokens [Integer] default maximum tokens in responses
     # @param temperature [Float, nil] default sampling temperature (omitted from
     #   requests when nil; models that reject it are retried without it)
+    # @param effort [String, nil] default effort, how much the model thinks
+    #   ("low", "medium", "high", "xhigh", "max"; the model's default when nil)
     # @param base_url [String, nil] API endpoint override
     def initialize(access_token: nil, model: AnthropicClient::DEFAULT_MODEL,
-                   max_tokens: 1000, temperature: nil, base_url: nil)
+                   max_tokens: LLMClientBase::DEFAULT_MAX_TOKENS, temperature: nil,
+                   effort: nil, base_url: nil)
       access_token ||= ENV["ANTHROPIC_API_KEY"]
       raise "Error: ANTHROPIC_API_KEY is not set" unless access_token
 
       @model = model
       @default_max_tokens = max_tokens
       @default_temperature = temperature
+      @default_effort = effort
       @client = AnthropicClient.new(access_token: access_token,
                                     base_url: base_url || AnthropicClient::API_ENDPOINT)
     end
@@ -50,6 +54,7 @@ module Spacy
     # @param model [String, nil] model override (defaults to instance model)
     # @param max_tokens [Integer, nil] token limit override
     # @param temperature [Float, nil] temperature override
+    # @param effort [String, nil] effort override
     # @param schema [Hash, nil] JSON Schema for structured outputs; when given,
     #   the model output is constrained to the schema and the parsed Hash is
     #   returned. Objects in the schema must set `additionalProperties: false`.
@@ -59,12 +64,15 @@ module Spacy
     #   the schema output cannot be parsed as JSON (e.g., truncated by the
     #   token limit)
     def chat(system: nil, user: nil, messages: nil,
-             model: nil, max_tokens: nil, temperature: nil,
+             model: nil, max_tokens: nil, temperature: nil, effort: nil,
              schema: nil, raw: false)
       msgs = messages || (user ? [{ role: "user", content: user }] : [])
       raise ArgumentError, "No messages provided. Use user:/messages:" if msgs.empty?
 
-      output_config = schema ? { format: { type: "json_schema", schema: schema } } : nil
+      output_config = {}
+      output_config[:format] = { type: "json_schema", schema: schema } if schema
+      effort ||= @default_effort
+      output_config[:effort] = effort if effort
 
       response = @client.messages(
         model: model || @model,
@@ -72,7 +80,7 @@ module Spacy
         system: system,
         max_tokens: max_tokens || @default_max_tokens,
         temperature: temperature || @default_temperature,
-        output_config: output_config
+        output_config: output_config.empty? ? nil : output_config
       )
 
       return response if raw

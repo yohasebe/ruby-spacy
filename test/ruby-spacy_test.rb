@@ -1193,7 +1193,7 @@ class SpacyTest < Minitest::Test
     ENV.stub :[], ->(key) { key == "OPENAI_API_KEY" ? "dummy-key" : nil } do
       NLP_SM.with_openai do |helper|
         assert_instance_of Spacy::OpenAIHelper, helper
-        assert_equal "gpt-5-mini", helper.model
+        assert_equal Spacy::OpenAIClient::DEFAULT_MODEL, helper.model
       end
     end
   end
@@ -1346,10 +1346,12 @@ class SpacyTest < Minitest::Test
   # ============================
 
   # Serves the given [status, body_hash, extra_headers] responses sequentially
-  # over HTTP; extra_headers is optional.
+  # over HTTP; extra_headers is optional. Yields the port and an array that
+  # collects the parsed JSON body of each request.
   def with_stub_llm_server(responses)
     server = TCPServer.new("127.0.0.1", 0)
     port = server.addr[1]
+    requests = []
     thread = Thread.new do
       responses.each do |status, body, headers|
         client = server.accept
@@ -1359,7 +1361,7 @@ class SpacyTest < Minitest::Test
 
           content_length = line.split(":", 2)[1].to_i if line.downcase.start_with?("content-length")
         end
-        client.read(content_length) if content_length.positive?
+        requests << JSON.parse(client.read(content_length)) if content_length.positive?
         json = body.to_json
         extra = (headers || {}).map { |key, value| "#{key}: #{value}\r\n" }.join
         client.write("HTTP/1.1 #{status} X\r\nContent-Type: application/json\r\n#{extra}" \
@@ -1367,7 +1369,7 @@ class SpacyTest < Minitest::Test
         client.close
       end
     end
-    yield port
+    yield port, requests
   ensure
     thread&.join(2)
     server&.close
@@ -1380,6 +1382,58 @@ class SpacyTest < Minitest::Test
                                        base_url: "http://127.0.0.1:#{port}/v1")
       response = client.chat(model: "stub-model", messages: [{ role: "user", content: "hi" }])
       assert_equal "hello from stub", response.dig("choices", 0, "message", "content")
+    end
+  end
+
+  OPENAI_OK = { "choices" => [{ "message" => { "content" => "ok" }, "finish_reason" => "stop" }] }.freeze
+  ANTHROPIC_OK = { "content" => [{ "type" => "text", "text" => "ok" }], "stop_reason" => "end_turn" }.freeze
+
+  def test_openai_helper_sends_reasoning_effort
+    with_stub_llm_server([[200, OPENAI_OK], [200, OPENAI_OK], [200, OPENAI_OK]]) do |port, requests|
+      base_url = "http://127.0.0.1:#{port}/v1"
+      Spacy::OpenAIHelper.new(access_token: "dummy", base_url: base_url).chat(user: "hi")
+      helper = Spacy::OpenAIHelper.new(access_token: "dummy", base_url: base_url, reasoning_effort: "low")
+      helper.chat(user: "hi")
+      helper.chat(user: "hi", reasoning_effort: "high")
+      refute requests[0].key?("reasoning_effort")
+      assert_equal Spacy::LLMClientBase::DEFAULT_MAX_TOKENS, requests[0]["max_completion_tokens"]
+      assert_equal %w[low high], requests[1..].map { |r| r["reasoning_effort"] }
+    end
+  end
+
+  def test_anthropic_helper_sends_effort
+    schema = { type: "object", properties: { a: { type: "string" } }, required: ["a"], additionalProperties: false }
+    responses = [[200, ANTHROPIC_OK], [200, ANTHROPIC_OK],
+                 [200, { "content" => [{ "type" => "text", "text" => '{"a":"x"}' }], "stop_reason" => "end_turn" }]]
+    with_stub_llm_server(responses) do |port, requests|
+      base_url = "http://127.0.0.1:#{port}/v1"
+      Spacy::AnthropicHelper.new(access_token: "dummy", base_url: base_url).chat(user: "hi")
+      helper = Spacy::AnthropicHelper.new(access_token: "dummy", base_url: base_url, effort: "low")
+      helper.chat(user: "hi")
+      assert_equal({ "a" => "x" }, helper.chat(user: "hi", effort: "high", schema: schema))
+      refute requests[0].key?("output_config")
+      assert_equal Spacy::LLMClientBase::DEFAULT_MAX_TOKENS, requests[0]["max_tokens"]
+      assert_equal({ "effort" => "low" }, requests[1]["output_config"])
+      assert_equal "high", requests[2].dig("output_config", "effort")
+      assert_equal "json_schema", requests[2].dig("output_config", "format", "type")
+    end
+  end
+
+  def test_openai_query_offers_tools_without_reasoning
+    tool_call = { "choices" => [{ "message" => { "role" => "assistant", "content" => nil, "tool_calls" => [
+      { "id" => "call_1", "type" => "function", "function" => { "name" => "get_tokens", "arguments" => "{}" } }
+    ] }, "finish_reason" => "tool_calls" }] }
+    doc = NLP_SM.read("Hello world")
+    with_stub_llm_server([[200, tool_call], [200, OPENAI_OK], [200, OPENAI_OK]]) do |port, requests|
+      client = Spacy::OpenAIClient.new(access_token: "dummy", base_url: "http://127.0.0.1:#{port}/v1")
+      Spacy::OpenAIClient.stub :new, client do
+        assert_equal "ok", doc.openai_query(access_token: "dummy", prompt: "Analyze.")
+        doc.openai_query(access_token: "dummy", prompt: "Analyze.", reasoning_effort: nil)
+      end
+      assert_equal 3, requests.size
+      assert_equal "get_tokens", requests[0].dig("tools", 0, "function", "name")
+      assert_equal %w[none none], requests[0..1].map { |r| r["reasoning_effort"] }
+      refute requests[2].key?("reasoning_effort")
     end
   end
 
