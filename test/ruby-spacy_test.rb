@@ -1437,6 +1437,96 @@ class SpacyTest < Minitest::Test
     end
   end
 
+  # Runs openai_query against the stub server with the given responses and
+  # returns the parsed request bodies
+  def openai_query_requests(doc, responses)
+    result = nil
+    requests = nil
+    with_stub_llm_server(responses) do |port, reqs|
+      client = Spacy::OpenAIClient.new(access_token: "dummy", base_url: "http://127.0.0.1:#{port}/v1")
+      Spacy::OpenAIClient.stub :new, client do
+        result = doc.openai_query(access_token: "dummy", prompt: "Analyze.")
+      end
+      requests = reqs
+    end
+    [result, requests]
+  end
+
+  def tool_calls_response(*calls)
+    tool_calls = calls.each_with_index.map do |(name, arguments), i|
+      { "id" => "call_#{i}", "type" => "function", "function" => { "name" => name, "arguments" => arguments } }
+    end
+    { "choices" => [{ "message" => { "role" => "assistant", "content" => nil, "tool_calls" => tool_calls },
+                      "finish_reason" => "tool_calls" }] }
+  end
+
+  def test_openai_query_get_tokens_analyzes_requested_text
+    doc = NLP_SM.read("Hello world")
+    responses = [[200, tool_calls_response(["get_tokens", { text: "Dogs bark" }.to_json], ["get_tokens", "{}"])],
+                 [200, OPENAI_OK]]
+    result, requests = openai_query_requests(doc, responses)
+    assert_equal "ok", result
+    answers = requests[1]["messages"].select { |m| m["role"] == "tool" }
+    assert_equal %w[call_0 call_1], answers.map { |m| m["tool_call_id"] }
+    assert_equal [%w[Dogs bark], %w[Hello world]],
+                 answers.map { |m| JSON.parse(m["content"]).map { |t| t["surface"] } }
+  end
+
+  def test_openai_query_answers_unknown_tools_and_bad_arguments
+    doc = NLP_SM.read("Hello world")
+    responses = [[200, tool_calls_response(["get_weather", "{}"], ["get_tokens", "not json"],
+                                           ["get_tokens", '{"text": 1}'], ["get_tokens", { text: "x" }])],
+                 [200, OPENAI_OK]]
+    result, requests = openai_query_requests(doc, responses)
+    assert_equal "ok", result
+    answers = requests[1]["messages"].select { |m| m["role"] == "tool" }
+    assert_equal %w[call_0 call_1 call_2 call_3], answers.map { |m| m["tool_call_id"] }
+    assert(answers.all? { |m| JSON.parse(m["content"]).key?("error") })
+  end
+
+  def test_openai_query_answers_get_tokens_errors
+    doc = NLP_SM.read("Hello world")
+    long_text = "x" * 50
+    responses = [[200, tool_calls_response(["get_tokens", '{"text": null}'], ["get_tokens", { text: long_text }.to_json],
+                                           ["get_tokens", { text: "Dogs bark" }.to_json])],
+                 [200, OPENAI_OK]]
+    max_length = NLP_SM.py_nlp.max_length
+    NLP_SM.py_nlp.max_length = 10
+    begin
+      result, requests = openai_query_requests(doc, responses)
+    ensure
+      NLP_SM.py_nlp.max_length = max_length
+    end
+    assert_equal "ok", result
+    answers = requests[1]["messages"].select { |m| m["role"] == "tool" }.map { |m| JSON.parse(m["content"]) }
+    assert(answers[0..1].all? { |a| a.is_a?(Hash) && a.key?("error") })
+    assert_equal %w[Dogs bark], answers[2].map { |t| t["surface"] }
+  end
+
+  def test_openai_query_stops_at_tool_call_depth
+    doc = NLP_SM.read("Hello world")
+    calls = tool_calls_response(["get_tokens", "{}"])
+    last = tool_calls_response(["get_tokens", "{}"])
+    last["choices"][0]["message"]["content"] = "done"
+    result = nil
+    requests = nil
+    with_stub_llm_server([[200, calls], [200, last]]) do |port, reqs|
+      client = Spacy::OpenAIClient.new(access_token: "dummy", base_url: "http://127.0.0.1:#{port}/v1")
+      Spacy::OpenAIClient.stub :new, client do
+        result = doc.openai_query(access_token: "dummy", prompt: "Analyze.", max_tool_call_depth: 1)
+      end
+      requests = reqs
+    end
+    assert_equal "done", result
+    assert_equal 2, requests.size
+    refute requests[1].key?("tools")
+  end
+
+  def test_openai_query_returns_nil_without_choices
+    result, = openai_query_requests(NLP_SM.read("Hello world"), [[200, { "choices" => [] }]])
+    assert_nil result
+  end
+
   # Runs one rate-limited request followed by a success and returns the
   # seconds the client waited in between, without actually waiting.
   def retry_wait_for(retry_after)
@@ -1529,18 +1619,20 @@ class SpacyTest < Minitest::Test
     refute_includes doc.inspect, key
   end
 
-  def test_openai_client_retries_without_temperature_on_rejection
-    error_response = { "error" => { "message" => "Unsupported parameter: 'temperature' is not supported." } }
-    chat_response = { "choices" => [{ "message" => { "content" => "ok" } }] }
-    with_stub_llm_server([[400, error_response], [200, chat_response]]) do |port|
+  def test_openai_client_retries_without_rejected_params
+    rejection = ->(param) { { "error" => { "message" => "Unsupported parameter: '#{param}' is not supported." } } }
+    responses = [[400, rejection.call("temperature")], [400, rejection.call("reasoning_effort")], [200, OPENAI_OK]]
+    with_stub_llm_server(responses) do |port, requests|
       client = Spacy::OpenAIClient.new(access_token: "dummy",
                                        base_url: "http://127.0.0.1:#{port}/v1")
       response = nil
       capture_io do
-        response = client.chat(model: "stub-model", temperature: 0.7,
+        response = client.chat(model: "stub-model", temperature: 0.7, reasoning_effort: "none",
                                messages: [{ role: "user", content: "hi" }])
       end
       assert_equal "ok", response.dig("choices", 0, "message", "content")
+      assert_equal [%w[reasoning_effort temperature], %w[reasoning_effort], []],
+                   requests.map { |r| (r.keys & %w[temperature reasoning_effort]).sort }
     end
   end
 

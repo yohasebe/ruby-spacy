@@ -515,35 +515,19 @@ module Spacy
       )
 
       message = response.dig("choices", 0, "message")
+      return nil unless message
 
-      # Handle tool calls (GPT-5 format)
-      if message["tool_calls"] && !message["tool_calls"].empty?
+      # Handle tool calls (GPT-5 format), only while tools are offered
+      if tools && message["tool_calls"] && !message["tool_calls"].empty?
         messages << message
 
+        # Every tool call needs an answer, or the next request is rejected
         message["tool_calls"].each do |tool_call|
-          function_name = tool_call.dig("function", "name")
-          tool_call_id = tool_call["id"]
-
-          case function_name
-          when "get_tokens"
-            result = tokens.map do |t|
-              {
-                surface: t.text,
-                lemma: t.lemma,
-                pos: t.pos,
-                tag: t.tag,
-                dep: t.dep,
-                ent_type: t.ent_type,
-                morphology: t.morphology
-              }
-            end.to_json
-
-            messages << {
-              role: "tool",
-              tool_call_id: tool_call_id,
-              content: result
-            }
-          end
+          messages << {
+            role: "tool",
+            tool_call_id: tool_call["id"],
+            content: tool_result(tool_call["function"] || {})
+          }
         end
 
         # Recursive call to get final response after tool execution
@@ -620,6 +604,39 @@ module Spacy
       raise "Error: OPENAI_API_KEY is not set" unless access_token
 
       OpenAIClient.new(access_token: access_token)
+    end
+
+    # The content answering one tool call of openai_query (a JSON string)
+    def tool_result(function)
+      unless function["name"] == "get_tokens"
+        return { error: "unknown tool: #{function['name']}" }.to_json
+      end
+
+      args = begin
+        JSON.parse(function["arguments"])
+      rescue JSON::ParserError, TypeError
+        nil
+      end
+      # text may be left out (the whole document), but not given as a non-string
+      unless args.is_a?(Hash) && (!args.key?("text") || args["text"].is_a?(String))
+        return { error: "get_tokens takes a JSON object with a text string" }.to_json
+      end
+
+      # The model may ask about part of the document or a rewording of it
+      text = args["text"].to_s
+      doc = if text.strip.empty? || text == @text
+              self
+            else
+              begin
+                Doc.new(@py_nlp, text: text, max_retrial: 0)
+              rescue StandardError
+                return { error: "the text could not be analyzed" }.to_json
+              end
+            end
+      doc.tokens.map do |t|
+        { surface: t.text, lemma: t.lemma, pos: t.pos, tag: t.tag, dep: t.dep,
+          ent_type: t.ent_type, morphology: t.morphology }
+      end.to_json
     end
 
     public

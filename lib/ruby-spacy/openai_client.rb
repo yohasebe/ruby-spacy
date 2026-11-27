@@ -29,9 +29,9 @@ module Spacy
 
     # Sends a chat completion request with optional tools support.
     #
-    # The +temperature+ parameter is sent only when explicitly given. If the
-    # model rejects it (e.g., GPT-5 series and o-series models), the request
-    # is retried once without it.
+    # +temperature+ and +reasoning_effort+ are sent only when given. If the
+    # model rejects one of them (e.g., temperature on reasoning models,
+    # reasoning_effort on older models), the request is retried without it.
     #
     # @param model [String] The model to use (e.g., "gpt-6-luna")
     # @param messages [Array<Hash>] The conversation messages
@@ -62,7 +62,7 @@ module Spacy
 
       body[:response_format] = response_format if response_format
 
-      post_with_temperature_fallback("/chat/completions", body)
+      post_without_rejected_params("/chat/completions", body)
     end
 
     # Sends an embeddings request.
@@ -87,15 +87,21 @@ module Spacy
       { "Authorization" => "Bearer #{@access_token}" }
     end
 
-    # Models that do not accept the temperature parameter reject it with a 400;
-    # retry once without it so callers need no per-model knowledge.
-    def post_with_temperature_fallback(path, body)
+    # Optional parameters that some models reject with a 400
+    DROPPABLE_PARAMS = %i[temperature reasoning_effort].freeze
+
+    # Retries without each optional parameter the model rejects, so callers
+    # need no per-model knowledge
+    def post_without_rejected_params(path, body)
       post(path, body)
     rescue APIError => e
-      raise unless body.key?(:temperature) && e.status_code == 400 && e.message.match?(/temperature/i)
+      raise unless e.status_code == 400
 
-      warn "Warning: model does not support the temperature parameter; retrying without it"
-      post(path, body.reject { |key, _| key == :temperature })
+      param = DROPPABLE_PARAMS.find { |key| body.key?(key) && e.message.downcase.include?(key.to_s) }
+      raise unless param
+
+      warn "Warning: model does not support the #{param} parameter; retrying without it"
+      post_without_rejected_params(path, body.except(param))
     end
   end
 end
