@@ -25,6 +25,8 @@ Current Version: `0.8.0`
 
 ## Installation of Prerequisites
 
+<img src="docs/architecture.png" width="640" alt="Architecture: Ruby code calls ruby-spacy, which reaches spaCy in Python through PyCall, draws syntax trees with the optional rsyntaxtree gem, and calls LLM APIs (OpenAI, Anthropic, Ollama, or OpenAI-compatible servers) over HTTP(S)">
+
 **IMPORTANT**: Make sure that the `enable-shared` option is enabled in your Python installation. You can use [pyenv](https://github.com/pyenv/pyenv) to install any version of Python you like. spaCy 3.8 supports Python 3.10 and later (wheels are provided for Python 3.10–3.15), so we recommend using one of those versions. Install Python 3.13, for instance, using pyenv with `enable-shared` as follows:
 
 ```shell
