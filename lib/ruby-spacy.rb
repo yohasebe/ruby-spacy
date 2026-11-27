@@ -348,7 +348,7 @@ module Spacy
     # Generates a syntax tree in rsyntaxtree bracket notation, or renders it
     # with the rsyntaxtree gem.
     #
-    # Requires the rsyntaxtree gem (>= 2.4.0) at call time (it is a soft
+    # Requires the rsyntaxtree gem (>= 2.9.0) at call time (it is a soft
     # dependency; install it with `gem install rsyntaxtree`). The doc must
     # contain a single sentence; for a multi-sentence doc, use
     # `doc.sents.map { |s| s.syntax_tree }`.
@@ -366,6 +366,9 @@ module Spacy
     # @param entities [Boolean] mark chunks that match a named entity with a
     #   colored background and the entity label
     # @param punctuation [Boolean] keep punctuation tokens
+    # @param path [Array<Token>, nil] two tokens whose connecting path through
+    #   the tree is drawn highlighted; in a projection tree, this is the
+    #   dependency path between them
     # @param render_opts [Hash] rsyntaxtree drawing options (e.g. `fontsize:`).
     #   `hyphen:` cannot be overridden
     # @return [String] the bracket notation or the rendered output
@@ -373,10 +376,11 @@ module Spacy
     #   doc.syntax_tree                          # => "[S [%NP [DET The] ...] ...]"
     #   doc.syntax_tree(format: :svg)            # => "<svg ..."
     #   doc.syntax_tree(format: :png, fontsize: 12)
+    #   doc.syntax_tree(format: :svg, path: [doc[3], doc[11]])
     def syntax_tree(format: :bracket, style: :projection, morphology: false,
-                    entities: true, punctuation: false, **render_opts)
+                    entities: true, punctuation: false, path: nil, **render_opts)
       SyntaxTree.generate(self, format: format, style: style, morphology: morphology,
-                          entities: entities, punctuation: punctuation, **render_opts)
+                          entities: entities, punctuation: punctuation, path: path, **render_opts)
     end
 
     # Generates a JSON string summarizing the linguistic analysis of the document.

@@ -19,7 +19,7 @@ $LOAD_PATH.unshift(File.expand_path("../../lib", __dir__))
 require "ruby-spacy"
 require "fileutils"
 
-# Requires the rsyntaxtree gem (>= 2.4.0): gem install rsyntaxtree
+# Requires the rsyntaxtree gem (>= 2.9.0): gem install rsyntaxtree
 
 py_nlp = PyCall.import_module("spacy_stanza")
                .load_pipeline("ar", processors: "tokenize,pos,lemma,depparse", verbose: false)

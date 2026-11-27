@@ -304,7 +304,7 @@ Output:
 
 → [rsyntaxtree](https://github.com/yohasebe/rsyntaxtree)
 
-`Doc#syntax_tree` (and `Span#syntax_tree`) converts the parse into rsyntaxtree bracket notation and can render it as an image. rsyntaxtree (>= 2.4.0) is an optional dependency: `gem install rsyntaxtree`.
+`Doc#syntax_tree` (and `Span#syntax_tree`) converts the parse into rsyntaxtree bracket notation and can render it as an image. rsyntaxtree (>= 2.9.0) is an optional dependency: `gem install rsyntaxtree`.
 
 ```ruby
 require "ruby-spacy"
@@ -316,6 +316,7 @@ doc.syntax_tree                          # => "[S [%NP [DET The] [ADJ quick] ...
 File.binwrite("tree.png", doc.syntax_tree(format: :png))
 doc.syntax_tree(style: :chunks)          # shallow tree with noun chunks
 doc.syntax_tree(morphology: true)        # attach morphology tables to the leaves
+doc.syntax_tree(format: :svg, path: [doc[3], doc[11]])  # highlight the route from "fox" to "river"
 ```
 
 <img src="https://github.com/yohasebe/ruby-spacy/blob/main/examples/rsyntaxtree/outputs/tree_en_projection.png" alt="English projection tree" width="560">
@@ -324,7 +325,7 @@ doc.syntax_tree(morphology: true)        # attach morphology tables to the leave
 
 <img src="https://github.com/yohasebe/ruby-spacy/blob/main/examples/rsyntaxtree/outputs/tree_ja_projection.png" alt="Japanese projection tree with named entities" width="500">
 
-Two styles are available: `:projection` (default; a phrase-structure-like tree projected from the head words) and `:chunks` (a shallow tree with noun chunks). In both, noun chunks are shaded grey, and a chunk that is also a named entity is shaded orange and labeled with the entity type (`entities: false` to disable). The blue and green are rsyntaxtree's default palette, not marking of any kind; only the shading carries meaning. Punctuation is omitted (`punctuation: true` to keep it). The `format:` option accepts `:bracket` (default), `:svg`, `:png`, `:pdf`, `:tikz`, and `:json`; any other keywords are passed through to rsyntaxtree (e.g. `fontsize: 12`).
+Two styles are available: `:projection` (default; a phrase-structure-like tree projected from the head words) and `:chunks` (a shallow tree with noun chunks). In both, noun chunks are shaded grey, and a chunk that is also a named entity is shaded orange and labeled with the entity type (`entities: false` to disable). The blue and green are rsyntaxtree's default palette, not marking of any kind; only the shading carries meaning. Punctuation is omitted (`punctuation: true` to keep it). The words line up on the bottom row, each joined to its tag by a dashed line (`leaf_align: "off", leafstyle: "nothing"` to set each word directly under its tag). `path:` takes two tokens and draws the route between them through the tree in a heavier line; in a projection tree, that route is the dependency path between the two words. The `format:` option accepts `:bracket` (default), `:svg`, `:png`, `:pdf`, `:tikz`, and `:json`; any other keywords are passed through to rsyntaxtree (e.g. `fontsize: 12`).
 
 The notation is rsyntaxtree-flavored: it can contain AVMs (`#(...#)`), region backgrounds (`%`), and in-word space joins (`<>`). A doc must hold a single sentence; for a multi-sentence doc, use `doc.sents.map { |s| s.syntax_tree }`.
 

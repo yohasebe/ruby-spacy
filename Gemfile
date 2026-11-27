@@ -14,5 +14,5 @@ end
 # Kept in its own group so CI jobs without the pango/rsvg system libraries
 # can exclude it with BUNDLE_WITHOUT=rendering.
 group :rendering do
-  gem "rsyntaxtree", ">= 2.4.0", require: false
+  gem "rsyntaxtree", ">= 2.9.0", require: false
 end

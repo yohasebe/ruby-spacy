@@ -6,7 +6,7 @@ $LOAD_PATH.unshift(File.expand_path("../../lib", __dir__))
 require "ruby-spacy"
 require "fileutils"
 
-# Requires the rsyntaxtree gem (>= 2.4.0): gem install rsyntaxtree
+# Requires the rsyntaxtree gem (>= 2.9.0): gem install rsyntaxtree
 
 nlp = Spacy::Language.new("en_core_web_sm")
 doc = nlp.read("The quick brown fox jumped over the lazy dog near the river.")
@@ -19,6 +19,10 @@ File.binwrite(File.join(output_dir, "tree_en_projection.png"),
               doc.syntax_tree(format: :png))
 File.binwrite(File.join(output_dir, "tree_en_chunks.png"),
               doc.syntax_tree(style: :chunks, format: :png))
+# The route through the tree from "fox" to "river": in a projection tree, the
+# dependency path between the two words
+File.binwrite(File.join(output_dir, "tree_en_path.png"),
+              doc.syntax_tree(format: :png, path: [doc[3], doc[11]]))
 # A shorter sentence for the morphology tables: every leaf becomes a box, so a
 # long sentence draws a figure too wide to read
 compact = nlp.read("He was sitting under the old tree.")

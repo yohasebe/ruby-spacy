@@ -15,10 +15,10 @@ NLP_LG = if Spacy::PySpacy.util.is_package("en_core_web_lg")
 
 # rsyntaxtree is a soft dependency (in the :rendering bundler group, which CI
 # jobs without the pango/rsvg system libraries exclude). syntax_tree tests
-# are skipped when it or RSyntaxTree.escape (>= 2.4.0) is unavailable.
+# are skipped when it is unavailable or older than the version syntax_tree needs.
 RST_AVAILABLE = begin
   require "rsyntaxtree"
-  RSyntaxTree.respond_to?(:escape)
+  Gem::Version.new(RSyntaxTree::VERSION) >= Gem::Version.new(Spacy::SyntaxTree::MIN_RSYNTAXTREE)
 rescue LoadError
   false
 end
@@ -530,7 +530,7 @@ class SpacyTest < Minitest::Test
   end
 
   # ============================
-  # Syntax trees (require rsyntaxtree >= 2.4.0)
+  # Syntax trees (require rsyntaxtree >= Spacy::SyntaxTree::MIN_RSYNTAXTREE)
   # ============================
   # The notation itself is not compared literally (spaCy model updates can
   # change the parse); structure and SVG readback are verified instead.
@@ -583,7 +583,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_projection_bracket
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     doc = NLP_SM.read("The quick brown fox jumped over the lazy dog near the river.")
     bracket = doc.syntax_tree
@@ -596,7 +596,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_chunks_bracket
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     bracket = NLP_SM.read("The quick brown fox jumped over the lazy dog.").syntax_tree(style: :chunks)
     assert bracket.start_with?("[S ")
@@ -605,14 +605,14 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_morphology_and_entities
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     assert_includes NLP_SM.read("Hello world.").syntax_tree(morphology: true), "#("
     assert_includes NLP_SM.read("Barack Obama was the 44th president.").syntax_tree, "%@orange:"
   end
 
   def test_syntax_tree_svg_readback
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     doc = NLP_SM.read("The quick brown fox jumped over the lazy dog near the river.")
     texts = syntax_tree_svg_texts(doc.syntax_tree(format: :svg))
@@ -622,7 +622,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_special_characters
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     doc = NLP_SM.read(%q{Tom's "well-known" C++11 code computed 2+2 at 5% [see #42] & more.})
     texts = syntax_tree_svg_texts(doc.syntax_tree(format: :svg))
@@ -632,7 +632,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_span_second_sentence
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     bracket = NLP_SM.read("I like apples. You like oranges.").sents[1].syntax_tree
     assert_includes bracket, "oranges"
@@ -640,7 +640,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_span_must_be_complete_subtree
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     doc = NLP_SM.read("The quick brown fox jumped over the lazy dog.")
     # "fox jumped over": the head of the span is "jumped", whose subtree
@@ -651,7 +651,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_projection_single_token_entity
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     # a single-token chunk / named entity must keep its background and label
     bracket = NLP_SM.read("Apple is in California.").syntax_tree
@@ -659,14 +659,14 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_multi_sentence_doc_raises
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     err = assert_raises(ArgumentError) { NLP_SM.read("I like apples. You like oranges.").syntax_tree }
     assert_match(/sents\.map/, err.message)
   end
 
   def test_syntax_tree_without_parser_raises
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     doc = Spacy::Doc.new(Spacy::PySpacy.blank("en"), text: "Hello world")
     err = assert_raises(ArgumentError) { doc.syntax_tree }
@@ -674,7 +674,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_option_validation
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     doc = NLP_SM.read("Hello world.")
     assert_raises(ArgumentError) { doc.syntax_tree(font_size: 12) } # unknown option
@@ -683,7 +683,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_accepts_options_without_a_default
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
     skip "rsyntaxtree does not list its options (OPTION_KEYS)" unless defined?(::OPTION_KEYS)
 
     svg = NLP_SM.read("Hello world.").syntax_tree(format: :svg, corner_label: "*", corner_label_color: "red")
@@ -691,7 +691,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_png_is_binary
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     png = NLP_SM.read("Hello world.").syntax_tree(format: :png)
     assert_equal Encoding::BINARY, png.encoding
@@ -700,7 +700,7 @@ class SpacyTest < Minitest::Test
   # --- Multilingual: each language exercises a different path -------------
 
   def test_syntax_tree_japanese_entities_and_svg
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
     nlp = multilingual_nlp("ja") or skip "ja_core_news_sm not installed"
 
     doc = nlp.read("太郎は花子が書いた手紙を京都で読んだ。")
@@ -715,7 +715,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_russian_without_noun_chunks
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
     nlp = multilingual_nlp("ru") or skip "ru_core_news_sm not installed"
 
     doc = nlp.read("Старый профессор читал в библиотеке интересную книгу.")
@@ -734,7 +734,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_german_chunk_backgrounds
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
     nlp = multilingual_nlp("de") or skip "de_core_news_sm not installed"
 
     bracket = nlp.read("Der alte Professor las gestern ein interessantes Buch.").syntax_tree
@@ -743,7 +743,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_chinese_entities_without_chunks
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
     nlp = multilingual_nlp("zh") or skip "zh_core_web_sm not installed"
 
     doc = nlp.read("老教授昨天在图书馆读了一本有趣的书。")
@@ -757,7 +757,7 @@ class SpacyTest < Minitest::Test
   # --- Right-to-left languages --------------------------------------------
 
   def test_syntax_tree_lowercase_root_dep
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     _nlp, doc = arabic_doc
     # UD-style pipelines (Stanza/UDPipe) use a lowercase "root" dep; the
@@ -766,7 +766,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_rtl_mirrored_by_default
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     words = %w[الكلب الكبير يجري]
     _nlp, doc = arabic_doc
@@ -777,7 +777,7 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_rtl_left_to_right_layout_not_mirrored
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     words = %w[الكلب الكبير يجري]
     _nlp, doc = arabic_doc
@@ -789,14 +789,84 @@ class SpacyTest < Minitest::Test
   end
 
   def test_syntax_tree_symbol_option_values
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     doc = NLP_SM.read("Hello world.")
     assert_equal doc.syntax_tree(format: :svg, direction: "ltr"), doc.syntax_tree(format: :svg, direction: :ltr)
   end
 
+  # The leaf words drawn on each row of an SVG tree, as {y => [word, ...]}
+  def syntax_tree_svg_rows(svg, words)
+    svg.scan(%r{<text[^>]*?\by='([\d.]+)'[^>]*>(.*?)</text>}m)
+       .map { |y, t| [y.to_f, CGI.unescapeHTML(t.gsub(%r{<[^>]+>}, "")).gsub("￭", " ").strip] }
+       .select { |_, t| words.include?(t) }
+       .group_by(&:first).transform_values { |pairs| pairs.map(&:last) }
+  end
+
+  def test_syntax_tree_leaves_share_one_row
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
+
+    # The words sit at different depths of the projection tree
+    doc = NLP_SM.read("The fox saw the river.")
+    words = %w[The fox saw the river]
+    rows = syntax_tree_svg_rows(doc.syntax_tree(format: :svg), words)
+    assert_equal 1, rows.size
+    assert_equal words.sort, rows.values.first.sort
+    assert_operator syntax_tree_svg_rows(doc.syntax_tree(format: :svg, leaf_align: "off"), words).size, :>, 1
+  end
+
+  # The nodes joined by the highlighted edges of a JSON tree, as
+  # [edge count, node ids, {node id => degree}]
+  def syntax_tree_json_path(json)
+    edges = JSON.parse(json)["edges"].select { |e| e["on_path"] }
+    degree = Hash.new(0)
+    edges.each { |e| degree[e["from"]] += 1; degree[e["to"]] += 1 }
+    [edges.size, degree.keys, degree]
+  end
+
+  def test_syntax_tree_path_highlights_route_between_tokens
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
+
+    doc = NLP_SM.read("The fox saw the river.")
+    fox, river = doc[1], doc[4]
+    [{}, { morphology: true }, { style: :chunks }].each do |opts|
+      assert_equal 2, doc.syntax_tree(path: [fox, river], **opts).scan("+=1").size
+      tree = JSON.parse(doc.syntax_tree(format: :json, path: [fox, river], **opts))
+      nodes = tree["nodes"].to_h { |n| [n["id"], n] }
+      count, ids, degree = syntax_tree_json_path(tree.to_json)
+      # One unbroken route: n nodes joined by n - 1 edges, with two ends
+      assert_equal ids.size - 1, count
+      ends = ids.select { |id| degree[id] == 1 }
+      assert_equal 2, ends.size
+      # It climbs to the root, since the subject and the object meet only there
+      assert(ids.any? { |id| nodes[id]["parent"].nil? })
+      # Each end is the tag above one of the two words
+      end_words = ends.map do |id|
+        nodes[id]["children"].map { |c| nodes[c]["label"]["raw"] }
+      end
+      assert_equal [["fox"], ["river"]], end_words.sort, opts.inspect
+    end
+    assert_equal 0, syntax_tree_json_path(doc.syntax_tree(format: :json)).first
+  end
+
+  def test_syntax_tree_path_validation
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
+
+    doc = NLP_SM.read("The fox saw the river.")
+    other = NLP_SM.read("The fox ran.")
+    [[doc[1]], [doc[1], doc[1]], [1, 4], [doc[1], other[1]], [doc[1], doc[5]]].each do |path|
+      assert_raises(ArgumentError, path.inspect) { doc.syntax_tree(path: path) }
+    end
+    # Punctuation is drawn, and so can end a path, when it is kept
+    assert_equal 2, doc.syntax_tree(path: [doc[1], doc[5]], punctuation: true).scan("+=1").size
+    # A span accepts only its own tokens
+    chunk = doc.noun_chunks.last
+    assert_raises(ArgumentError) { chunk.syntax_tree(path: [doc[1], doc[4]]) }
+    assert_equal 2, chunk.syntax_tree(path: [doc[3], doc[4]]).scan("+=1").size
+  end
+
   def test_syntax_tree_ltr_not_mirrored
-    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree >= #{Spacy::SyntaxTree::MIN_RSYNTAXTREE} not available" unless RST_AVAILABLE
 
     words = %w[Hello world]
     svg = NLP_SM.read("Hello world.").syntax_tree(format: :svg)

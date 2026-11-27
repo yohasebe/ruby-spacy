@@ -6,7 +6,7 @@ $LOAD_PATH.unshift(File.expand_path("../../lib", __dir__))
 require "ruby-spacy"
 require "fileutils"
 
-# Requires the rsyntaxtree gem (>= 2.4.0): gem install rsyntaxtree
+# Requires the rsyntaxtree gem (>= 2.9.0): gem install rsyntaxtree
 
 nlp = Spacy::Language.new("de_core_news_sm")
 doc = nlp.read("Der alte Professor las gestern ein interessantes Buch.")

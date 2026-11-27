@@ -5,22 +5,31 @@ module Spacy
   # them with the rsyntaxtree gem. This is an internal implementation module;
   # the public API is {Doc#syntax_tree} and {Span#syntax_tree}.
   #
-  # rsyntaxtree is a soft dependency: it is required (>= 2.4.0, for
-  # `RSyntaxTree.escape`) on the first call, not at load time.
+  # rsyntaxtree is a soft dependency: it is required (>= MIN_RSYNTAXTREE) on
+  # the first call, not at load time.
   module SyntaxTree
     FORMATS = %i[bracket svg png pdf tikz json].freeze
     STYLES = %i[projection chunks].freeze
 
+    # Oldest rsyntaxtree with everything used here: RSyntaxTree.escape,
+    # leaf_align, leafstyle "dashed", and highlighted paths (+=)
+    MIN_RSYNTAXTREE = "2.9.0"
+
     # rsyntaxtree drawing defaults chosen for the wide, shallow trees produced
-    # here. User-supplied options take precedence (except hyphen, which the
-    # escaping depends on).
+    # here: the words line up on the bottom row so the sentence reads straight
+    # across, with a dashed line down to each from its tag. User-supplied
+    # options take precedence (except hyphen, which the escaping depends on).
     RENDER_DEFAULTS = {
       hyphen: "literal",
       polyline: "on",
       tidy: "medium",
-      leafstyle: "nothing",
+      leafstyle: "dashed",
+      leaf_align: "words",
       color: "modern"
     }.freeze
+
+    # Marks the two ends of a highlighted path (`path:`) on their leaf labels
+    PATH_MARKER = "+=1"
 
     # Phrase label mapping from the head's POS tag
     PHRASE_LABEL = {
@@ -36,7 +45,7 @@ module Spacy
       # @return [String] the bracket notation (format: :bracket), the rendered
       #   output (SVG/TikZ/JSON text, or PNG/PDF binary), depending on format
       def generate(source, format: :bracket, style: :projection, morphology: false,
-                   entities: true, punctuation: false, **render_opts)
+                   entities: true, punctuation: false, path: nil, **render_opts)
         ensure_rsyntaxtree!
         format = format.to_sym
         style = style.to_sym
@@ -46,7 +55,7 @@ module Spacy
         validate_options!(format, style, render_opts)
 
         bracket = bracket_for(source, style: style, morphology: morphology,
-                              entities: entities, punctuation: punctuation)
+                              entities: entities, punctuation: punctuation, path: path)
         return bracket if format == :bracket
 
         # Right-to-left scripts are drawn mirrored (leaves run right to left)
@@ -81,10 +90,10 @@ module Spacy
         begin
           require "rsyntaxtree"
         rescue LoadError
-          raise LoadError, "syntax_tree requires the rsyntaxtree gem (>= 2.4.0): gem install rsyntaxtree"
+          raise LoadError, "syntax_tree requires the rsyntaxtree gem (>= #{MIN_RSYNTAXTREE}): gem install rsyntaxtree"
         end
-        unless RSyntaxTree.respond_to?(:escape)
-          raise LoadError, "syntax_tree requires rsyntaxtree >= 2.4.0 (found #{RSyntaxTree::VERSION})"
+        if Gem::Version.new(RSyntaxTree::VERSION) < Gem::Version.new(MIN_RSYNTAXTREE)
+          raise LoadError, "syntax_tree requires rsyntaxtree >= #{MIN_RSYNTAXTREE} (found #{RSyntaxTree::VERSION})"
         end
         @loaded = true
       end
@@ -138,8 +147,9 @@ module Spacy
         raise ArgumentError, "syntax_tree: cannot escape#{where}: #{e.message}"
       end
 
-      def bracket_for(source, style:, morphology:, entities:, punctuation:)
+      def bracket_for(source, style:, morphology:, entities:, punctuation:, path:)
         tokens, root, root_label = tree_scope(source)
+        marks = path_marks(source, tokens, path)
         chunks = chunk_spans(source)
         if chunks.nil? && style == :chunks
           raise ArgumentError,
@@ -148,13 +158,42 @@ module Spacy
         chunks ||= []
         ents = entities ? ent_map(source) : {}
 
-        case style
-        when :chunks
-          chunks_bracket(tokens, chunks, ents, morphology: morphology, punctuation: punctuation)
-        else
-          projection_bracket(root, chunks, ents, root_label: root_label,
-                             morphology: morphology, punctuation: punctuation)
+        bracket = case style
+                  when :chunks
+                    chunks_bracket(tokens, chunks, ents, morphology: morphology,
+                                   punctuation: punctuation, marks: marks)
+                  else
+                    projection_bracket(root, chunks, ents, root_label: root_label,
+                                       morphology: morphology, punctuation: punctuation, marks: marks)
+                  end
+        # Escaping turns any "+=" in the text into "\+\=", so every marker
+        # found is one placed on a leaf
+        if bracket.scan(PATH_MARKER).size != marks.size
+          raise ArgumentError,
+                "path: a token is not drawn in the tree (punctuation is left out unless punctuation: true)"
         end
+        bracket
+      end
+
+      # Doc-based indices of the two tokens that `path:` connects, or [] when
+      # no path is asked for
+      def path_marks(source, tokens, path)
+        return [] if path.nil?
+
+        unless path.is_a?(Array) && path.size == 2 && path.all?(Spacy::Token)
+          raise ArgumentError, "path: takes two tokens, e.g. path: [doc[1], doc[4]]"
+        end
+
+        py_doc = source.is_a?(Spacy::Span) ? source.py_span.doc : source.py_doc
+        range = tokens.first.i..tokens.last.i
+        path.each do |token|
+          next if Spacy::Builtins.id(token.py_token.doc) == Spacy::Builtins.id(py_doc) && range.cover?(token.i)
+
+          raise ArgumentError, "path: #{token.text.inspect} is not a token of this #{source.class.name.split('::').last.downcase}"
+        end
+        raise ArgumentError, "path: the two tokens must differ" if path[0].i == path[1].i
+
+        path.map(&:i)
       end
 
       # Returns [tokens, root_token, root_label]. All positions are doc-based
@@ -223,9 +262,10 @@ module Spacy
         source.ents.to_h { |e| [[e.py_span.start, e.py_span.end], e.label] }
       end
 
-      def leaf(token, morphology:)
+      def leaf(token, morphology:, marks:)
         word = escape(token.text, as: :word, context: "token #{token.text.inspect}")
-        return "[#{token.pos} #{word}]" unless morphology
+        mark = marks.include?(token.i) ? PATH_MARKER : ""
+        return "[#{token.pos}#{mark} #{word}]" unless morphology
 
         rows = ["pos\\t#{escape(token.pos, as: :cell)}"]
         morph = token.morphology(hash: false)
@@ -235,7 +275,7 @@ module Spacy
             rows << "#{escape(k, as: :cell)}\\t#{escape(v, as: :cell)}"
           end
         end
-        "[#(#{rows.join('\n')}#) #{word}]"
+        "[#(#{rows.join('\n')}#)#{mark} #{word}]"
       end
 
       # "%NP" for a bare chunk; "%@orange:NP\nLABEL" for one matching an entity
@@ -248,7 +288,7 @@ module Spacy
       # A shallow tree: [S ...] with chunks as [%NP [POS w] ...] and other
       # tokens as plain leaves. Chunks matching an entity get a colored
       # background and a second label line.
-      def chunks_bracket(tokens, chunks, ents, morphology:, punctuation:)
+      def chunks_bracket(tokens, chunks, ents, morphology:, punctuation:, marks:)
         i = 0
         parts = []
         while i < tokens.size
@@ -258,10 +298,10 @@ module Spacy
             s, e = chunk
             chunk_tokens = tokens.select { |t| t.i >= s && t.i < e }
             label = chunk_label("NP", ents[[s, e]])
-            parts << "[#{label} #{chunk_tokens.map { |t| leaf(t, morphology: morphology) }.join(' ')}]"
+            parts << "[#{label} #{chunk_tokens.map { |t| leaf(t, morphology: morphology, marks: marks) }.join(' ')}]"
             i += chunk_tokens.size
           else
-            parts << leaf(token, morphology: morphology) unless token.pos == "PUNCT" && !punctuation
+            parts << leaf(token, morphology: morphology, marks: marks) unless token.pos == "PUNCT" && !punctuation
             i += 1
           end
         end
@@ -275,11 +315,11 @@ module Spacy
       # wrapped in an inner [%NP ...]. A single-token chunk (a frequent case
       # for named entities) is wrapped as [%NP leaf] so that the background
       # and entity label are not lost.
-      def projection_bracket(token, chunks, ents, root_label:, morphology:, punctuation:)
+      def projection_bracket(token, chunks, ents, root_label:, morphology:, punctuation:, marks:)
         kids = token.children.to_a
         kids = kids.reject { |k| k.pos == "PUNCT" } unless punctuation
         if kids.empty?
-          node = leaf(token, morphology: morphology)
+          node = leaf(token, morphology: morphology, marks: marks)
           single = [token.i, token.i + 1]
           return node unless chunks.include?(single)
 
@@ -293,10 +333,10 @@ module Spacy
         ordered = (kids + [token]).sort_by(&:i)
         render_node = lambda do |t|
           if t.i == token.i
-            leaf(t, morphology: morphology)
+            leaf(t, morphology: morphology, marks: marks)
           else
             projection_bracket(t, chunks, ents, root_label: nil,
-                               morphology: morphology, punctuation: punctuation)
+                               morphology: morphology, punctuation: punctuation, marks: marks)
           end
         end
 
