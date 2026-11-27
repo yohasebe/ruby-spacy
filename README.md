@@ -25,7 +25,7 @@ Current Version: `0.7.0`
 
 ## Installation of Prerequisites
 
-**IMPORTANT**: Make sure that the `enable-shared` option is enabled in your Python installation. You can use [pyenv](https://github.com/pyenv/pyenv) to install any version of Python you like. spaCy 3.8 supports Python 3.10 and later (wheels are provided for Python 3.10–3.14), so we recommend using one of those versions. Install Python 3.13, for instance, using pyenv with `enable-shared` as follows:
+**IMPORTANT**: Make sure that the `enable-shared` option is enabled in your Python installation. You can use [pyenv](https://github.com/pyenv/pyenv) to install any version of Python you like. spaCy 3.8 supports Python 3.10 and later (wheels are provided for Python 3.10–3.15), so we recommend using one of those versions. Install Python 3.13, for instance, using pyenv with `enable-shared` as follows:
 
 ```shell
 $ env CONFIGURE_OPTS="--enable-shared" pyenv install 3.13
