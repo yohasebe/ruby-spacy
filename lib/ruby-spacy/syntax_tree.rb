@@ -40,6 +40,9 @@ module Spacy
         ensure_rsyntaxtree!
         format = format.to_sym
         style = style.to_sym
+        # rsyntaxtree reads option values as strings and takes some Symbols
+        # (e.g. direction: :ltr) for an unknown value, silently drawing the default
+        render_opts = render_opts.to_h { |k, v| [k.to_sym, v.is_a?(Symbol) ? v.to_s : v] }
         validate_options!(format, style, render_opts)
 
         bracket = bracket_for(source, style: style, morphology: morphology,
@@ -47,8 +50,12 @@ module Spacy
         return bracket if format == :bracket
 
         # Right-to-left scripts are drawn mirrored (leaves run right to left)
-        # unless the caller says otherwise. The notation itself is unaffected
-        render_opts = { mirror: "on" }.merge(render_opts) if rtl?(source)
+        # unless the caller says otherwise. A tree laid out left to right
+        # stacks the leaves down the page, where the script's direction plays
+        # no part. The notation itself is unaffected
+        if rtl?(source) && render_opts[:direction] != "ltr"
+          render_opts = { mirror: "on" }.merge(render_opts)
+        end
         render(bracket, format, render_opts)
       end
 
@@ -92,15 +99,21 @@ module Spacy
         if render_opts.key?(:hyphen)
           raise ArgumentError, "hyphen: cannot be overridden (the notation is escaped for hyphen: :literal)"
         end
-        unknown = render_opts.keys.map(&:to_sym) - ::DEFAULT_OPTS.keys
+        unknown = render_opts.keys - option_keys
         unless unknown.empty?
           raise ArgumentError,
-                "unknown rsyntaxtree option(s): #{unknown.join(', ')} (valid: #{::DEFAULT_OPTS.keys.join(', ')})"
+                "unknown rsyntaxtree option(s): #{unknown.join(', ')} (valid: #{option_keys.join(', ')})"
         end
         if format == :bracket && !render_opts.empty?
           raise ArgumentError,
                 "drawing options (#{render_opts.keys.join(', ')}) have no effect with format: :bracket"
         end
+      end
+
+      # The option names rsyntaxtree accepts. Versions before OPTION_KEYS
+      # offer only DEFAULT_OPTS, which lacks the options without a default
+      def option_keys
+        defined?(::OPTION_KEYS) ? ::OPTION_KEYS : ::DEFAULT_OPTS.keys
       end
 
       def render(bracket, format, render_opts)

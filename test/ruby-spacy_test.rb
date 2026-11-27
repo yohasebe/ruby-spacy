@@ -540,9 +540,10 @@ class SpacyTest < Minitest::Test
        .map { |s| CGI.unescapeHTML(s.gsub(%r{<[^>]+>}, "")).gsub("￭", " ").strip }
   end
 
-  # The given leaf words in left-to-right SVG x order (mirror verification)
-  def syntax_tree_svg_leaves_by_x(svg, words)
-    svg.scan(%r{<text[^>]*?x='([\d.]+)'[^>]*>(.*?)</text>}m)
+  # The given leaf words in SVG x order (left to right), or y order (top to
+  # bottom) with axis: "y"
+  def syntax_tree_svg_leaves_by_x(svg, words, axis: "x")
+    svg.scan(%r{<text[^>]*?\b#{axis}='([\d.]+)'[^>]*>(.*?)</text>}m)
        .map { |x, t| [x.to_f, CGI.unescapeHTML(t.gsub(%r{<[^>]+>}, "")).gsub("￭", " ").strip] }
        .select { |_, t| words.include?(t) }
        .sort_by(&:first)
@@ -681,6 +682,14 @@ class SpacyTest < Minitest::Test
     assert_raises(ArgumentError) { doc.syntax_tree(fontsize: 12) } # drawing options with :bracket
   end
 
+  def test_syntax_tree_accepts_options_without_a_default
+    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+    skip "rsyntaxtree does not list its options (OPTION_KEYS)" unless defined?(::OPTION_KEYS)
+
+    svg = NLP_SM.read("Hello world.").syntax_tree(format: :svg, corner_label: "*", corner_label_color: "red")
+    assert_includes syntax_tree_svg_texts(svg), "*"
+  end
+
   def test_syntax_tree_png_is_binary
     skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
 
@@ -765,6 +774,25 @@ class SpacyTest < Minitest::Test
     assert_equal words.reverse, syntax_tree_svg_leaves_by_x(doc.syntax_tree(format: :svg), words)
     # ...unless the caller overrides it
     assert_equal words, syntax_tree_svg_leaves_by_x(doc.syntax_tree(format: :svg, mirror: "off"), words)
+  end
+
+  def test_syntax_tree_rtl_left_to_right_layout_not_mirrored
+    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+
+    words = %w[الكلب الكبير يجري]
+    _nlp, doc = arabic_doc
+    # Laid out left to right, the leaves run down the page in word order
+    [{ direction: "ltr" }, { "direction" => "ltr" }, { direction: :ltr }].each do |opts|
+      svg = doc.syntax_tree(format: :svg, **opts)
+      assert_equal words, syntax_tree_svg_leaves_by_x(svg, words, axis: "y")
+    end
+  end
+
+  def test_syntax_tree_symbol_option_values
+    skip "rsyntaxtree >= 2.4.0 not available" unless RST_AVAILABLE
+
+    doc = NLP_SM.read("Hello world.")
+    assert_equal doc.syntax_tree(format: :svg, direction: "ltr"), doc.syntax_tree(format: :svg, direction: :ltr)
   end
 
   def test_syntax_tree_ltr_not_mirrored
