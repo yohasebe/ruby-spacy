@@ -3,8 +3,6 @@
 require "test_helper"
 
 class PredicateMethodsTest < Minitest::Test
-  NLP = Spacy::Language.new("en_core_web_sm")
-
   TOKEN_PREDICATES = {
     alpha?: :is_alpha,
     ascii?: :is_ascii,
@@ -20,7 +18,11 @@ class PredicateMethodsTest < Minitest::Test
     right_punct?: :is_right_punct,
     currency?: :is_currency,
     stopword?: :is_stop,
-    oov?: :is_oov
+    oov?: :is_oov,
+    vector?: :has_vector,
+    number_like?: :like_num,
+    url_like?: :like_url,
+    email_like?: :like_email
   }.freeze
 
   TOKEN_ONLY_PREDICATES = {
@@ -29,25 +31,25 @@ class PredicateMethodsTest < Minitest::Test
   }.freeze
 
   def test_it_filters_out_stopwords_using_native_methods
-    doc = NLP.read("She is at the park.")
+    doc = NLP_SM.read("She is at the park.")
     result = doc.tokens.reject(&:stopword?)
-    assert_equal result.map(&:text), %w[park .]
+    assert_equal %w[park .], result.map(&:text)
   end
 
   def test_token_character_and_casing_predicates
-    doc = NLP.read("Hello WORLD Title 123")
+    doc = NLP_SM.read("Hello WORLD Title 123")
     hello, world, title, digits = doc.tokens
 
     assert hello.alpha?
     refute digits.alpha?
 
     assert hello.ascii?
-    refute NLP.read("caf\u00e9").tokens.first.ascii?
+    refute NLP_SM.read("caf\u00e9").tokens.first.ascii?
 
     assert digits.digit?
     refute hello.digit?
 
-    assert NLP.read("hello").tokens.first.lower?
+    assert NLP_SM.read("hello").tokens.first.lower?
     refute hello.lower?
 
     assert world.upper?
@@ -58,13 +60,13 @@ class PredicateMethodsTest < Minitest::Test
   end
 
   def test_token_punctuation_and_whitespace_predicates
-    doc = NLP.read(%q{Hi (there) "yes" $})
+    doc = NLP_SM.read(%q{Hi (there) "yes" $})
     tokens = doc.tokens.to_h { |token| [token.text, token] }
 
     assert tokens["("].punct?
     refute tokens["Hi"].punct?
 
-    space = NLP.read("Hello  world").tokens[1]
+    space = NLP_SM.read("Hello  world").tokens[1]
     assert_equal " ", space.text
     assert space.space?
     refute tokens["Hi"].space?
@@ -86,9 +88,25 @@ class PredicateMethodsTest < Minitest::Test
     refute tokens["Hi"].currency?
   end
 
+  def test_like_predicates
+    ten, url, email, word = NLP_SM.read("ten https://example.com user@example.com park").tokens
+
+    [ten, ten.lexeme].each do |item|
+      assert item.number_like?
+      refute item.digit?
+    end
+    [url, url.lexeme].each { |item| assert item.url_like? }
+    [email, email.lexeme].each { |item| assert item.email_like? }
+    [word, word.lexeme].each do |item|
+      refute item.number_like?
+      refute item.url_like?
+      refute item.email_like?
+    end
+  end
+
   def test_token_linguistic_predicates
-    stop_doc = NLP.read("She is at the park.")
-    sent_doc = NLP.read("This is one. This is two.")
+    stop_doc = NLP_SM.read("She is at the park.")
+    sent_doc = NLP_SM.read("This is one. This is two.")
 
     assert stop_doc[1].stopword?
     refute stop_doc[4].stopword?
@@ -120,7 +138,7 @@ class PredicateMethodsTest < Minitest::Test
   end
 
   def test_token_ancestor_predicate
-    doc = NLP.read("I like New York.")
+    doc = NLP_SM.read("I like New York.")
     like = doc[1]
     york = doc[3]
     new_token = doc[2]
@@ -134,8 +152,8 @@ class PredicateMethodsTest < Minitest::Test
   end
 
   def test_token_predicates_delegate_to_spacy
-    doc = NLP.read(%q{Hello WORLD Title 123 $ ( " . caf\u00e9})
-    space_doc = NLP.read("Hello  world")
+    doc = NLP_SM.read(%q{Hello WORLD Title 123 $ ( " . café ten 10 https://example.com user@example.com})
+    space_doc = NLP_SM.read("Hello  world")
 
     (doc.tokens + space_doc.tokens).each do |token|
       TOKEN_PREDICATES.each do |ruby_name, python_name|
@@ -165,7 +183,7 @@ class PredicateMethodsTest < Minitest::Test
     }
 
     samples.each do |text, expected|
-      lexeme = NLP.vocab(text)
+      lexeme = NLP_SM.vocab(text)
       expected.each do |predicate, value|
         assert_equal value, lexeme.public_send(predicate), "#{text.inspect} #{predicate}"
       end
@@ -178,11 +196,14 @@ class PredicateMethodsTest < Minitest::Test
   end
 
   def test_lexeme_does_not_expose_token_only_predicates
-    lexeme = NLP.vocab("Hello")
+    lexeme = NLP_SM.vocab("Hello")
 
     refute lexeme.respond_to?(:sent_start?)
     refute lexeme.respond_to?(:sent_end?)
     refute lexeme.respond_to?(:ancestor?)
+    refute lexeme.respond_to?(:head?)
+    refute lexeme.respond_to?(:dep?)
+    refute lexeme.respond_to?(:morph?)
   end
 
   def assert_equal_or_nil(expected, actual)

@@ -254,6 +254,8 @@ Output:
 | 1       | d     | false    | false   | NumType = Card                                                                      |
 | billion | xxxx  | true     | false   | NumType = Card                                                                      |
 
+The original spaCy names also work, such as `token.is_stop` for `token.stopword?`.
+
 ### Visualizing Dependency
 
 → [spaCy: Visualizers](https://spacy.io/usage/visualizers)

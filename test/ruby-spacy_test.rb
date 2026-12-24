@@ -4,7 +4,6 @@ require "test_helper"
 require "socket"
 require "cgi"
 
-NLP_SM = Spacy::Language.new("en_core_web_sm")
 # en_core_web_lg is large and may be absent (e.g. partial CI environments);
 # tests that depend on it are skipped when the model is not installed.
 # Checked with spacy.util.is_package so that load failures of an installed

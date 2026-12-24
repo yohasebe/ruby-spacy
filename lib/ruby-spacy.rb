@@ -8,7 +8,6 @@ require_relative "ruby-spacy/openai_helper"
 require_relative "ruby-spacy/anthropic_helper"
 require_relative "ruby-spacy/syntax_tree"
 require_relative "ruby-spacy/lexical_predicates"
-require_relative "ruby-spacy/object_predicates"
 require "pycall"
 require "json"
 require "base64"
@@ -167,9 +166,6 @@ module Spacy
 
   # See also spaCy Python API document for [`Doc`](https://spacy.io/api/doc).
   class Doc
-    include LexicalPredicates::ForDoc
-    include ObjectPredicates::ForDoc
-
     # @return [Object] a Python `Language` instance accessible via `PyCall`
     attr_reader :py_nlp
 
@@ -646,6 +642,20 @@ module Spacy
 
     public
 
+    # Whether a word vector is associated with the document.
+    # @return [Boolean]
+    def vector?
+      @py_doc.has_vector
+    end
+
+    # Whether the document has the given token annotation.
+    # @param attr [String, Integer] attribute name or id, such as `"DEP"`
+    # @param require_complete [Boolean] whether every token must carry the annotation
+    # @return [Boolean]
+    def annotation?(attr, require_complete: false)
+      @py_doc.has_annotation(attr, require_complete: require_complete)
+    end
+
     # Methods defined in Python but not wrapped in ruby-spacy can be called by this dynamic method handling mechanism.
     def method_missing(name, *args)
       Spacy.safe_py_send(@py_doc, name, args)
@@ -1001,8 +1011,6 @@ module Spacy
 
   # See also spaCy Python API document for [`Span`](https://spacy.io/api/span).
   class Span
-    include LexicalPredicates::ForSpan
-
     # @return [Object] a Python `Span` instance accessible via `PyCall`
     attr_reader :py_span
 
@@ -1150,6 +1158,12 @@ module Spacy
       @text
     end
 
+    # Whether a word vector is associated with the span.
+    # @return [Boolean]
+    def vector?
+      @py_span.has_vector
+    end
+
     # Methods defined in Python but not wrapped in ruby-spacy can be called by this dynamic method handling mechanism.
     def method_missing(name, *args)
       Spacy.safe_py_send(@py_span, name, args)
@@ -1166,8 +1180,7 @@ module Spacy
 
   # See also spaCy Python API document for [`Token`](https://spacy.io/api/token).
   class Token
-    include LexicalPredicates::ForToken
-    include ObjectPredicates::ForToken
+    include LexicalPredicates
 
     # @return [Object] a Python `Token` instance accessible via `PyCall`
     attr_reader :py_token
@@ -1303,6 +1316,24 @@ module Spacy
       @py_token.ent_type_
     end
 
+    # Whether the token has a syntactic head assigned in the dependency tree.
+    # @return [Boolean]
+    def head?
+      @py_token.has_head
+    end
+
+    # Whether the token has a dependency label.
+    # @return [Boolean]
+    def dep?
+      @py_token.has_dep
+    end
+
+    # Whether morphological annotation is set on the token.
+    # @return [Boolean]
+    def morph?
+      @py_token.has_morph
+    end
+
     # Whether the token starts a sentence.
     # @return [Boolean, nil] `true` or `false` when sentence boundaries are
     #   known; `nil` when they have not been parsed. Defaults to `true` for
@@ -1313,7 +1344,8 @@ module Spacy
 
     # Whether the token ends a sentence.
     # @return [Boolean, nil] `true` or `false` when sentence boundaries are
-    #   known; `nil` when they have not been parsed
+    #   known; `nil` when they have not been parsed. Always `true` for the
+    #   last token in the doc
     def sent_end?
       @py_token.is_sent_end
     end
@@ -1343,11 +1375,17 @@ module Spacy
     def instance_variables_to_inspect
       [:@text]
     end
+
+    private
+
+    def py_object
+      @py_token
+    end
   end
 
   # See also spaCy Python API document for [`Lexeme`](https://spacy.io/api/lexeme).
   class Lexeme
-    include LexicalPredicates::ForLexeme
+    include LexicalPredicates
 
     # @return [Object] a Python `Lexeme` instance accessible via `PyCall`
     attr_reader :py_lexeme
@@ -1423,6 +1461,12 @@ module Spacy
 
     def instance_variables_to_inspect
       [:@text]
+    end
+
+    private
+
+    def py_object
+      @py_lexeme
     end
   end
 end

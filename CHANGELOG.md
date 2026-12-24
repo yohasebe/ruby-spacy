@@ -1,5 +1,10 @@
 # Change Log
 
+## Unreleased
+### Added
+- Ruby-style predicates in `Token` and `Lexeme` — `stopword?`, `alpha?`, `number_like?`, and others for spaCy's `is_*`, `has_*`, and `like_*`
+- `vector?` in `Doc` and `Span`, and `Doc#annotation?`
+
 ## 0.8.0 - 2026-11-28
 ### Added
 - `path:` in `syntax_tree` — draws the route between two tokens in a heavier line

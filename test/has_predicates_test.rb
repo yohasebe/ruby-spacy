@@ -3,10 +3,8 @@
 require "test_helper"
 
 class HasPredicatesTest < Minitest::Test
-  NLP = Spacy::Language.new("en_core_web_sm")
-
   def test_vector_predicate_matches_spacy
-    doc = NLP.read("dog cat banana")
+    doc = NLP_SM.read("dog cat banana")
     span = doc[0..1]
     token = doc[0]
     lexeme = token.lexeme
@@ -18,7 +16,7 @@ class HasPredicatesTest < Minitest::Test
   end
 
   def test_annotation_predicate_matches_spacy
-    doc = NLP.read("This is a sentence.")
+    doc = NLP_SM.read("This is a sentence.")
     blank = Spacy::Language.new(py_nlp: Spacy::PySpacy.blank("en")).read("Hello world")
 
     assert doc.annotation?("DEP")
@@ -33,26 +31,38 @@ class HasPredicatesTest < Minitest::Test
                  blank.annotation?("DEP", require_complete: true)
   end
 
-  def test_head_and_morph_predicates_match_spacy
-    doc = NLP.read("Apple is looking at buying a startup.")
+  def test_annotation_predicate_can_require_complete_annotation
+    doc = Spacy::Language.new(py_nlp: Spacy::PySpacy.blank("en")).read("Hello world")
+    doc[0].py_token.tag_ = "NN"
+
+    assert doc.annotation?("TAG")
+    refute doc.annotation?("TAG", require_complete: true)
+  end
+
+  def test_head_dep_and_morph_predicates_match_spacy
+    doc = NLP_SM.read("Apple is looking at buying a startup.")
     blank = Spacy::Language.new(py_nlp: Spacy::PySpacy.blank("en")).read("Hello world")
 
     doc.tokens.each do |token|
       assert_equal token.py_token.has_head, token.head?
+      assert_equal token.py_token.has_dep, token.dep?
       assert_equal token.py_token.has_morph, token.morph?
     end
 
+    assert doc[0].dep?
+    refute blank.tokens.first.dep?
     refute blank.tokens.first.morph?
     assert_equal blank.tokens.first.py_token.has_head, blank.tokens.first.head?
   end
 
   def test_morphology_uses_morph_predicate
-    tagged = NLP.read("I like New York.")
+    tagged = NLP_SM.read("I like New York.")
     blank = Spacy::Language.new(py_nlp: Spacy::PySpacy.blank("en")).read("Hello world")
 
     assert tagged[1].morph?
-    assert_equal "Pres", tagged[1].morphology["Tense"]
+    assert_equal tagged[1].py_token.morph.to_dict, tagged[1].morphology
     refute blank.tokens.first.morph?
     assert_equal({}, blank.tokens.first.morphology)
+    assert_equal "", blank.tokens.first.morphology(hash: false)
   end
 end
