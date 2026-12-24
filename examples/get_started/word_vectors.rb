@@ -9,18 +9,18 @@ require "terminal-table"
 nlp = Spacy::Language.new("en_core_web_lg")
 doc = nlp.read("dog cat banana afskfsd")
 
-headings = %w[text has_vector vector_norm is_oov]
+headings = %w[text vector? vector_norm oov?]
 rows = []
 
 doc.each do |token|
-  rows << [token.text, token.has_vector, token.vector_norm, token.is_oov]
+  rows << [token.text, token.vector?, token.vector_norm, token.oov?]
 end
 
 table = Terminal::Table.new rows: rows, headings: headings
 puts table
 
 # +---------+------------+-------------------+--------+
-# | text    | has_vector | vector_norm       | is_oov |
+# | text    | vector?    | vector_norm       | oov?   |
 # +---------+------------+-------------------+--------+
 # | dog     | true       | 7.033673286437988 | false  |
 # | cat     | true       | 6.680818557739258 | false  |
