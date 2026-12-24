@@ -223,14 +223,14 @@ require "terminal-table"
 nlp = Spacy::Language.new("en_core_web_sm")
 doc = nlp.read("Apple is looking at buying U.K. startup for $1 billion")
 
-headings = ["text", "shape", "is_alpha", "is_stop", "morphology"]
+headings = ["text", "shape", "alpha?", "stopword?", "morphology"]
 rows = []
 
 doc.each do |token|
   morph = token.morphology.map do |k, v|
     "#{k} = #{v}"
   end.join("\n")
-  rows << [token.text, token.shape, token.is_alpha, token.is_stop, morph]
+  rows << [token.text, token.shape, token.alpha?, token.stopword?, morph]
 end
 
 table = Terminal::Table.new rows: rows, headings: headings
@@ -240,8 +240,8 @@ puts table
 
 Output:
 
-| text    | shape | is_alpha | is_stop | morphology                                                                          |
-|:--------|:------|:---------|:--------|:------------------------------------------------------------------------------------|
+| text    | shape | alpha?   | stopword? | morphology                                                                          |
+|:--------|:------|:---------|:----------|:------------------------------------------------------------------------------------|
 | Apple   | Xxxxx | true     | false   | NounType = Prop<br />Number = Sing                                                  |
 | is      | xx    | true     | true    | Mood = Ind<br />Number = Sing<br />Person = 3<br />Tense = Pres<br />VerbForm = Fin |
 | looking | xxxx  | true     | false   | Aspect = Prog<br />Tense = Pres<br />VerbForm = Part                                |
@@ -420,17 +420,17 @@ doc = nlp.read("dog cat banana afskfsd")
 rows = []
 
 doc.each do |token|
-  rows << [token.text, token.has_vector, token.vector_norm, token.is_oov]
+  rows << [token.text, token.vector?, token.vector_norm, token.oov?]
 end
 
-headings = ["text", "has_vector", "vector_norm", "is_oov"]
+headings = ["text", "vector?", "vector_norm", "oov?"]
 table = Terminal::Table.new rows: rows, headings: headings
 puts table
 ```
 
 Output:
 
-| text    | has_vector | vector_norm | is_oov |
+| text    | vector?    | vector_norm | oov?   |
 |:--------|:-----------|:------------|:-------|
 | dog     | true       | 7.0336733   | false  |
 | cat     | true       | 6.6808186   | false  |

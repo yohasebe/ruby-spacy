@@ -7,6 +7,8 @@ require_relative "ruby-spacy/anthropic_client"
 require_relative "ruby-spacy/openai_helper"
 require_relative "ruby-spacy/anthropic_helper"
 require_relative "ruby-spacy/syntax_tree"
+require_relative "ruby-spacy/lexical_predicates"
+require_relative "ruby-spacy/object_predicates"
 require "pycall"
 require "json"
 require "base64"
@@ -165,6 +167,9 @@ module Spacy
 
   # See also spaCy Python API document for [`Doc`](https://spacy.io/api/doc).
   class Doc
+    include LexicalPredicates::ForDoc
+    include ObjectPredicates::ForDoc
+
     # @return [Object] a Python `Language` instance accessible via `PyCall`
     attr_reader :py_nlp
 
@@ -996,6 +1001,8 @@ module Spacy
 
   # See also spaCy Python API document for [`Span`](https://spacy.io/api/span).
   class Span
+    include LexicalPredicates::ForSpan
+
     # @return [Object] a Python `Span` instance accessible via `PyCall`
     attr_reader :py_span
 
@@ -1159,6 +1166,9 @@ module Spacy
 
   # See also spaCy Python API document for [`Token`](https://spacy.io/api/token).
   class Token
+    include LexicalPredicates::ForToken
+    include ObjectPredicates::ForToken
+
     # @return [Object] a Python `Token` instance accessible via `PyCall`
     attr_reader :py_token
 
@@ -1225,7 +1235,7 @@ module Spacy
     # @param hash [Boolean] if true, a hash will be returned instead of a string
     # @return [Hash, String]
     def morphology(hash: true)
-      if @py_token.has_morph
+      if morph?
         morph_analysis = @py_token.morph
         if hash
           morph_analysis.to_dict
@@ -1293,6 +1303,28 @@ module Spacy
       @py_token.ent_type_
     end
 
+    # Whether the token starts a sentence.
+    # @return [Boolean, nil] `true` or `false` when sentence boundaries are
+    #   known; `nil` when they have not been parsed. Defaults to `true` for
+    #   the first token in the doc
+    def sent_start?
+      @py_token.is_sent_start
+    end
+
+    # Whether the token ends a sentence.
+    # @return [Boolean, nil] `true` or `false` when sentence boundaries are
+    #   known; `nil` when they have not been parsed
+    def sent_end?
+      @py_token.is_sent_end
+    end
+
+    # Whether this token is a syntactic ancestor of +other+ in the dependency parse.
+    # @param other [Token] the descendant token
+    # @return [Boolean]
+    def ancestor?(other)
+      @py_token.is_ancestor(other.py_token)
+    end
+
     # Returns a lexeme object
     # @return [Lexeme]
     def lexeme
@@ -1315,6 +1347,8 @@ module Spacy
 
   # See also spaCy Python API document for [`Lexeme`](https://spacy.io/api/lexeme).
   class Lexeme
+    include LexicalPredicates::ForLexeme
+
     # @return [Object] a Python `Lexeme` instance accessible via `PyCall`
     attr_reader :py_lexeme
 

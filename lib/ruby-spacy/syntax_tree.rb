@@ -194,11 +194,10 @@ module Spacy
       def tree_scope(source)
         case source
         when Spacy::Doc
-          py_doc = source.py_doc
-          unless py_doc.has_annotation("DEP")
+          unless source.annotation?("DEP")
             raise ArgumentError, "syntax_tree requires a dependency parse (the pipeline has no parser)"
           end
-          if py_doc.has_annotation("SENT_START") && source.sents.size > 1
+          if source.annotation?("SENT_START") && source.sents.size > 1
             raise ArgumentError,
                   "syntax_tree requires a single sentence; " \
                   "use doc.sents.map { |s| s.syntax_tree } for a multi-sentence doc"
@@ -212,7 +211,7 @@ module Spacy
 
           [tokens, root, "S"]
         when Spacy::Span
-          unless source.py_span.doc.has_annotation("DEP")
+          unless source.doc.annotation?("DEP")
             raise ArgumentError, "syntax_tree requires a dependency parse (the pipeline has no parser)"
           end
           tokens = source.tokens
