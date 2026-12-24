@@ -956,7 +956,7 @@ nlp = Spacy::Language.new("en_core_web_sm")
 texts = ["The bank approved the loan.", "I sat on the river bank."]
 
 nlp.with_openai(model: "gpt-6-luna") do |ai|
-  nlp.pipe(texts).each do |doc|
+  nlp.pipe(texts) do |doc|
     result = ai.chat(
       system: "Identify the meaning of 'bank' in one word based on the linguistic context.",
       user: doc.linguistic_summary
@@ -1073,6 +1073,38 @@ nlp = Spacy::Language.new("en_core_web_sm", timeout: 120) # Set timeout to 120 s
 
 If the model does not finish loading within the given seconds, a `RuntimeError` is raised. Pass `timeout: nil` to wait indefinitely.
 
+### Processing Many Texts
+
+`Language#pipe` is faster than calling `read` for each text. With a block, it yields each doc as it is processed instead of holding all of them in memory:
+
+```ruby
+require "ruby-spacy"
+
+nlp = Spacy::Language.new("en_core_web_sm")
+texts = ["Apple bought a startup.", "She visited three towns."]
+
+nlp.pipe(texts) do |doc|
+  puts doc.ents.map(&:text).inspect
+end
+# => ["Apple"]
+# => ["three"]
+```
+
+`Doc#token_table` and `Span#token_table` read several attributes of all tokens at once, which is much faster than reading them token by token:
+
+```ruby
+doc = nlp.read("Apple bought a startup.")
+
+doc.token_table(:text, :lemma, :pos, :stopword?, "head.i").each { |row| p row }
+# => ["Apple", "Apple", "PROPN", false, 1]
+# => ["bought", "buy", "VERB", false, 1]
+# => ["a", "a", "DET", true, 3]
+# => ["startup", "startup", "NOUN", false, 1]
+# => [".", ".", "PUNCT", false, 1]
+```
+
+A Symbol names a `Token` method. A String names a Python attribute as is and can be chained, as in `"head.i"` or `"head.lemma_"`.
+
 ### Document Serialization
 
 You can serialize processed documents to binary format for caching or storage. This is useful when you want to avoid re-processing the same text multiple times.
@@ -1113,6 +1145,24 @@ end
 # => Steve Jobs (PERSON)
 # => California (GPE)
 ```
+
+**Storing many documents:**
+
+`Spacy::DocBin` keeps many docs in one compact file:
+
+```ruby
+doc_bin = Spacy::DocBin.new
+nlp.pipe(["Apple bought a startup.", "She visited three towns."]) { |doc| doc_bin << doc }
+File.binwrite("docs.spacy", doc_bin.to_bytes)
+
+Spacy::DocBin.from_bytes(File.binread("docs.spacy")).docs(nlp) do |doc|
+  puts doc.text
+end
+# => Apple bought a startup.
+# => She visited three towns.
+```
+
+Token annotations and entities are kept, but tensors are not. With models that have no word vectors, such as `en_core_web_sm`, restored tokens have no vector. Pass `store_user_data: true` to `DocBin.new` to keep custom extension values, which must be serializable with MessagePack.
 
 ## Author
 

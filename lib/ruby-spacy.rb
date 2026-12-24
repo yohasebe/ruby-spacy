@@ -34,7 +34,7 @@ module Spacy
   # Python `__main__` module (used for the deprecated `Language#spacy_nlp_id`)
   PyMain = PyCall.import_module("__main__")
 
-  # Python `base64` module (used for `Doc.from_bytes`)
+  # Python `base64` module (used for `Spacy.py_bytes`)
   PyBase64 = PyCall.import_module("base64")
 
   SpacyVersion = spacy.__version__
@@ -56,6 +56,9 @@ module Spacy
 
   # Python `PhraseMatcher` class object
   PyPhraseMatcher = spacy.matcher.PhraseMatcher
+
+  # Python `DocBin` class object
+  PyDocBin = spacy.tokens.DocBin
 
   # Python `displacy` object
   PyDisplacy = PyCall.import_module('spacy.displacy')
@@ -82,9 +85,20 @@ module Spacy
   # - load_with_timeout(model, seconds): used by `Language#initialize`; loads a
   #   model on a Python thread and returns nil if it does not finish in time
   #   (Ruby's Timeout cannot fire while PyCall holds the GVL)
+  # - token_table(tokens, attrs): used by `Spacy.token_table`; returns the values
+  #   of the attributes of all tokens as JSON, so that they cross the PyCall
+  #   boundary at once and integers survive it
+  # - doc_bin_add(doc_bin, doc), doc_bin_restore(doc_bin, data): used by `DocBin`
   PyHelpers = PyCall.import_module("types").ModuleType.new("ruby_spacy_helpers")
   PyCall.exec(<<~PYTHON, globals: PyHelpers.__dict__)
+    import json
+    import operator
     import threading
+    import zlib
+
+    import numpy
+    import srsly
+    from spacy.tokens import DocBin, MorphAnalysis
 
     _PREFIX = "__ruby_spacy_int__:"
 
@@ -121,6 +135,38 @@ module Spacy
         if "err" in box:
             raise box["err"]
         return box["nlp"]
+
+    # Token checks that are methods rather than attributes
+    _TOKEN_CHECKS = {"has_dep", "has_head", "has_morph"}
+
+    def _json_value(v):
+        if isinstance(v, MorphAnalysis):
+            return v.to_dict()
+        if isinstance(v, numpy.generic):
+            return v.item()
+        raise TypeError(f"{type(v).__name__} values are not supported")
+
+    def token_table(tokens, attrs):
+        getters = [
+            operator.methodcaller(attr) if attr in _TOKEN_CHECKS else operator.attrgetter(attr)
+            for attr in attrs
+        ]
+        rows = [[get(token) for get in getters] for token in tokens]
+        return json.dumps(rows, ensure_ascii=False, allow_nan=False, default=_json_value)
+
+    def doc_bin_add(doc_bin, doc):
+        # DocBin.add leaves the bin broken when the user data cannot be serialized
+        single = DocBin(attrs=doc_bin.attrs, store_user_data=doc_bin.store_user_data, docs=[doc])
+        doc_bin.merge(single)
+
+    def doc_bin_restore(doc_bin, data):
+        # DocBin.from_bytes reads user data but would drop it when saving again
+        doc_bin.from_bytes(data)
+        if len(doc_bin) > 0:
+            stored = any(item is not None for item in doc_bin.user_data)
+        else:
+            stored = "user_data" in srsly.msgpack_loads(zlib.decompress(data))
+        doc_bin.store_user_data = stored
   PYTHON
 
   # Marks integer values that `PyHelpers.attr_or_call` stringified so they can
@@ -141,6 +187,59 @@ module Spacy
 
     r = PyHelpers.attr_or_call(py_obj, name.to_s, args)
     r.is_a?(String) && r.start_with?(INT_PREFIX) ? r.delete_prefix(INT_PREFIX).to_i : r
+  end
+
+  # {Token} method names whose Python attribute has a different name
+  TOKEN_ATTRIBUTES = {
+    to_s: "text",
+    lemma: "lemma_", lower: "lower_", shape: "shape_", pos: "pos_", tag: "tag_", dep: "dep_",
+    lang: "lang_", whitespace: "whitespace_", ent_type: "ent_type_", morphology: "morph",
+    vector?: "has_vector", head?: "has_head", dep?: "has_dep", morph?: "has_morph",
+    alpha?: "is_alpha", ascii?: "is_ascii", digit?: "is_digit", lower?: "is_lower", upper?: "is_upper",
+    title?: "is_title", punct?: "is_punct", space?: "is_space", bracket?: "is_bracket", quote?: "is_quote",
+    left_punct?: "is_left_punct", right_punct?: "is_right_punct", currency?: "is_currency",
+    stopword?: "is_stop", oov?: "is_oov", number_like?: "like_num", url_like?: "like_url",
+    email_like?: "like_email", sent_start?: "is_sent_start", sent_end?: "is_sent_end"
+  }.freeze
+  private_constant :TOKEN_ATTRIBUTES
+
+  # Reads attributes of all tokens of a Python `Doc` or `Span` in one call
+  # (see {Doc#token_table}).
+  # @api private
+  def self.token_table(py_tokens, attributes)
+    unless attributes.any? && attributes.all? { |name| name.is_a?(Symbol) || name.is_a?(String) }
+      raise ArgumentError, "token_table takes one or more Symbols or Strings"
+    end
+
+    names = attributes.map { |name| TOKEN_ATTRIBUTES.fetch(name, name.to_s) }
+    JSON.parse(PyHelpers.token_table(py_tokens, names))
+  rescue PyCall::PyError => e
+    raise ArgumentError, "token_table cannot read #{attributes.join(", ")}: #{e.value}"
+  end
+
+  # Wraps Python `Doc` objects one at a time when a block is given, or all at
+  # once in an array.
+  # @api private
+  def self.wrap_docs(py_nlp, py_docs)
+    return PyCall::List.call(py_docs).map { |py_doc| Doc.new(py_nlp, py_doc: py_doc) } unless block_given?
+
+    # PyCall.iterable would take a StopIteration raised in the block for the end
+    # of the docs, and would leave the generator open after a break
+    iterator = Builtins.iter(py_docs)
+    begin
+      while (py_doc = Builtins.next(iterator, nil))
+        yield Doc.new(py_nlp, py_doc: py_doc)
+      end
+    ensure
+      iterator.close if PyCall.hasattr?(iterator, :close)
+    end
+    nil
+  end
+
+  # Converts a binary Ruby string to Python `bytes`.
+  # @api private
+  def self.py_bytes(byte_string)
+    PyBase64.b64decode(Base64.strict_encode64(byte_string))
   end
 
   # Python `numpy` module (always present as a spaCy dependency)
@@ -234,6 +333,24 @@ module Spacy
     # @return [Array<Token>]
     def tokens
       PyCall::List.call(@py_doc).map { |py_token| Token.new(py_token) }
+    end
+
+    # Returns the given attributes of every token as an array of rows. This is
+    # much faster than reading them from each {Token}.
+    #
+    # A Symbol names a {Token} method, such as `:lemma`. A String names a Python
+    # attribute as is, such as `"lemma_"`, and can be chained, as in `"head.i"`.
+    # Attributes must be strings, numbers, booleans, nil, or morphology, which
+    # is returned as a Hash; other objects and methods taking arguments are not
+    # supported.
+    # @param attributes [Array<Symbol, String>]
+    # @return [Array<Array>] one row per token
+    # @raise [ArgumentError] if an attribute does not exist or is not supported
+    #   (names are not checked when there are no tokens)
+    # @example
+    #   doc.token_table(:text, :lemma, :pos, "head.i", "head.lemma_")
+    def token_table(*attributes)
+      Spacy.token_table(@py_doc, attributes)
     end
 
     # Iterates over the elements in the doc yielding a token instance each time.
@@ -332,9 +449,7 @@ module Spacy
     #   bytes = File.binread("doc.bin")
     #   doc = Spacy::Doc.from_bytes(nlp, bytes)
     def self.from_bytes(nlp, byte_string)
-      b64 = Base64.strict_encode64(byte_string)
-      py_bytes = PyBase64.b64decode(b64)
-      py_doc = nlp.py_nlp.call("").from_bytes(py_bytes)
+      py_doc = nlp.py_nlp.call("").from_bytes(Spacy.py_bytes(byte_string))
       new(nlp.py_nlp, py_doc: py_doc)
     end
 
@@ -826,15 +941,15 @@ module Spacy
       results
     end
 
-    # Utility function to batch process many texts
-    # @param texts [String]
+    # Utility function to batch process many texts. With a block, docs are
+    # yielded as they are processed instead of being held in memory together.
+    # @param texts [Array<String>]
     # @param disable [Array<String>]
     # @param batch_size [Integer]
-    # @return [Array<Doc>]
-    def pipe(texts, disable: [], batch_size: 50)
-      PyCall::List.call(@py_nlp.pipe(texts, disable: disable, batch_size: batch_size)).map do |py_doc|
-        Doc.new(@py_nlp, py_doc: py_doc)
-      end
+    # @yield [Doc] each processed doc
+    # @return [Array<Doc>, nil] the docs, or nil when a block is given
+    def pipe(texts, disable: [], batch_size: 50, &block)
+      Spacy.wrap_docs(@py_nlp, @py_nlp.pipe(texts, disable: disable, batch_size: batch_size), &block)
     end
 
     # Yields a provider-specific LLM helper for making API calls within a block.
@@ -1045,6 +1160,13 @@ module Spacy
       PyCall::List.call(@py_span).map { |py_token| Token.new(py_token) }
     end
 
+    # Returns the given attributes of every token as an array of rows.
+    # @param attributes [Array<Symbol, String>] see {Doc#token_table}
+    # @return [Array<Array>] one row per token
+    def token_table(*attributes)
+      Spacy.token_table(@py_span, attributes)
+    end
+
     # Iterates over the elements in the span yielding a token instance each time.
     def each
       PyCall::List.call(@py_span).each do |py_token|
@@ -1175,6 +1297,63 @@ module Spacy
 
     def instance_variables_to_inspect
       [:@text]
+    end
+  end
+
+  # Stores many docs compactly. Token annotations and entities are kept, but
+  # tensors are not: with models that have no word vectors, such as
+  # `en_core_web_sm`, restored tokens have no vector.
+  #
+  # See also spaCy Python API document for [`DocBin`](https://spacy.io/api/docbin).
+  # @example Save and load
+  #   File.binwrite("docs.spacy", Spacy::DocBin.new(docs).to_bytes)
+  #   docs = Spacy::DocBin.from_bytes(File.binread("docs.spacy")).docs(nlp)
+  class DocBin
+    # @return [Object] a Python `DocBin` instance accessible via `PyCall`
+    attr_reader :py_doc_bin
+
+    # Restores a {DocBin} from binary data created by {#to_bytes}. User data is
+    # kept if the binary data has any.
+    # @param byte_string [String]
+    # @return [DocBin]
+    def self.from_bytes(byte_string)
+      new.tap { |doc_bin| PyHelpers.doc_bin_restore(doc_bin.py_doc_bin, Spacy.py_bytes(byte_string)) }
+    end
+
+    # @param docs [Enumerable<Doc>] docs to add
+    # @param store_user_data [Boolean] whether to keep user data such as custom
+    #   extension values, which must be serializable with MessagePack
+    def initialize(docs = [], store_user_data: false)
+      @py_doc_bin = PyDocBin.call(store_user_data: store_user_data)
+      docs.each { |doc| add(doc) }
+    end
+
+    # Adds a doc.
+    # @param doc [Doc]
+    # @return [DocBin] self
+    def add(doc)
+      PyHelpers.doc_bin_add(@py_doc_bin, doc.py_doc)
+      self
+    end
+    alias << add
+
+    # @return [Integer] the number of docs
+    def size
+      PyCall.len(@py_doc_bin)
+    end
+
+    # Restores the docs. With a block, docs are yielded one at a time.
+    # @param nlp [Language] a language using the same vocabulary as the original docs
+    # @yield [Doc] each restored doc
+    # @return [Array<Doc>, nil] the docs, or nil when a block is given
+    def docs(nlp, &block)
+      Spacy.wrap_docs(nlp.py_nlp, @py_doc_bin.get_docs(nlp.py_nlp.vocab), &block)
+    end
+
+    # Serializes the docs to a binary string.
+    # @return [String]
+    def to_bytes
+      @py_doc_bin.to_bytes.force_encoding(Encoding::BINARY)
     end
   end
 

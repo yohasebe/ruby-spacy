@@ -4,6 +4,9 @@
 ### Added
 - Ruby-style predicates in `Token` and `Lexeme` — `stopword?`, `alpha?`, `number_like?`, and others for spaCy's `is_*`, `has_*`, and `like_*`
 - `vector?` in `Doc` and `Span`, and `Doc#annotation?`
+- `Doc#token_table` and `Span#token_table` — read several attributes of all tokens at once
+- Block form of `Language#pipe` — yields each doc as it is processed
+- `DocBin` — store many docs in one compact file
 
 ## 0.8.0 - 2026-11-28
 ### Added
