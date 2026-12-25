@@ -19,5 +19,5 @@ puts "book   <=> magazine: #{book.similarity(magazine)}"
 puts "orange <=> book: #{orange.similarity(book)}"
 
 # orange <=> lemon:   0.7080526351928711
-# book   <=> magazine: 0.4355940818786621
-# orange <=> book: 0.12197211384773254
+# book   <=> magazine: 0.4355941116809845
+# orange <=> book: 0.12197213619947433

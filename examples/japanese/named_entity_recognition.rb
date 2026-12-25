@@ -8,7 +8,7 @@ require "terminal-table"
 
 nlp = Spacy::Language.new("ja_core_news_lg")
 
-sentence = "任天堂は1983年にファミコンを14,800円で発売した。"
+sentence = "ソニーは1979年にウォークマンを33,000円で発売した。"
 doc = nlp.read(sentence)
 
 headings = %w[text start end label]
@@ -21,11 +21,11 @@ end
 table = Terminal::Table.new rows: rows, headings: headings
 puts table
 
-# +------------+-------+-----+---------+
-# | text       | start | end | label   |
-# +------------+-------+-----+---------+
-# | 任天堂     | 0     | 3   | ORG     |
-# | 1983年     | 4     | 9   | DATE    |
-# | ファミコン | 10    | 15  | PRODUCT |
-# | 14,800円   | 16    | 23  | MONEY   |
-# +------------+-------+-----+---------+
+# +--------------+-------+-----+---------+
+# | text         | start | end | label   |
+# +--------------+-------+-----+---------+
+# | ソニー       | 0     | 3   | ORG     |
+# | 1979年       | 4     | 9   | DATE    |
+# | ウォークマン | 10    | 16  | PRODUCT |
+# | 33,000円     | 17    | 24  | MONEY   |
+# +--------------+-------+-----+---------+

@@ -14,4 +14,4 @@ puts "Similarity: #{ja_doc1.similarity(ja_doc2)}"
 
 # doc1: 今日は雨ばっかり降って、嫌な天気ですね。
 # doc2: あいにくの悪天候で残念です。
-# Similarity: 0.8684192637149641
+# Similarity: 0.8684192299842834

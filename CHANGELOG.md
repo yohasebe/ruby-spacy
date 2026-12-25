@@ -1,6 +1,6 @@
 # Change Log
 
-## Unreleased
+## 0.9.0 - 2026-12-25
 ### Added
 - Ruby-style predicates in `Token` and `Lexeme` — `stopword?`, `alpha?`, `number_like?`, and others for spaCy's `is_*`, `has_*`, and `like_*`
 - `vector?` in `Doc` and `Span`, and `Doc#annotation?`

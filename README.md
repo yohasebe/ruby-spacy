@@ -12,9 +12,10 @@
 | ✅ | Syntactic dependency visualization                 |
 | ✅ | Syntax tree visualization (via rsyntaxtree)        |
 | ✅ | Access to pre-trained word vectors                 |
+| ✅ | Batch processing and compact storage of documents  |
 | ✅ | LLM integration: OpenAI, Anthropic (Claude), and local models |
 
-Current Version: `0.8.0`
+Current Version: `0.9.0`
 
 - Ruby 3.2 to 4.0 supported (PyCall 1.5.3 or later required)
 - spaCy 3.8 supported
@@ -45,6 +46,7 @@ Then, install [spaCy](https://spacy.io/). If you use `pip`, the following comman
 $ pip install spacy
 ```
 
+spaCy 3.8.21 or later is recommended. In versions 3.8.8 to 3.8.18, the rule-based lemmatizer gives wrong lemmas for many English verbs (e.g. "rides" → "rid").
 
 Install trained language models. For a starter, `en_core_web_sm` will be the most useful to conduct basic text processing in English. However, if you want to use advanced features of spaCy, such as named entity recognition or document similarity calculation, you should also install a larger model like `en_core_web_lg`.
 
@@ -179,7 +181,7 @@ require "ruby-spacy"
 require "terminal-table"
 
 nlp = Spacy::Language.new("ja_core_news_lg")
-doc = nlp.read("任天堂は1983年にファミコンを14,800円で発売した。")
+doc = nlp.read("ソニーは1979年にウォークマンを33,000円で発売した。")
 
 headings = ["text", "lemma", "pos", "tag", "dep"]
 rows = []
@@ -194,22 +196,22 @@ puts table
 
 Output:
 
-| text       | lemma      | pos   | tag                      | dep    |
-|:-----------|:-----------|:------|:-------------------------|:-------|
-| 任天堂     | 任天堂     | PROPN | 名詞-固有名詞-一般       | nsubj  |
-| は         | は         | ADP   | 助詞-係助詞              | case   |
-| 1983       | 1983       | NUM   | 名詞-数詞                | nummod |
-| 年         | 年         | NOUN  | 名詞-普通名詞-助数詞可能 | obl    |
-| に         | に         | ADP   | 助詞-格助詞              | case   |
-| ファミコン | ファミコン | NOUN  | 名詞-普通名詞-一般       | obj    |
-| を         | を         | ADP   | 助詞-格助詞              | case   |
-| 14,800     | 14,800     | NUM   | 名詞-数詞                | fixed  |
-| 円         | 円         | NOUN  | 名詞-普通名詞-助数詞可能 | obl    |
-| で         | で         | ADP   | 助詞-格助詞              | case   |
-| 発売       | 発売       | VERB  | 名詞-普通名詞-サ変可能   | ROOT   |
-| し         | する       | AUX   | 動詞-非自立可能          | aux    |
-| た         | た         | AUX   | 助動詞                   | aux    |
-| 。         | 。         | PUNCT | 補助記号-句点            | punct  |
+| text         | lemma        | pos   | tag                      | dep      |
+|:-------------|:-------------|:------|:-------------------------|:---------|
+| ソニー       | ソニー       | PROPN | 名詞-固有名詞-一般       | nsubj    |
+| は           | は           | ADP   | 助詞-係助詞              | case     |
+| 1979         | 1979         | NUM   | 名詞-数詞                | nummod   |
+| 年           | 年           | NOUN  | 名詞-普通名詞-助数詞可能 | obl      |
+| に           | に           | ADP   | 助詞-格助詞              | case     |
+| ウォークマン | ウォークマン | NOUN  | 名詞-普通名詞-一般       | obj      |
+| を           | を           | ADP   | 助詞-格助詞              | case     |
+| 33,000       | 33,000       | NOUN  | 名詞-数詞                | compound |
+| 円           | 円           | NOUN  | 名詞-普通名詞-助数詞可能 | obl      |
+| で           | で           | ADP   | 助詞-格助詞              | case     |
+| 発売         | 発売         | VERB  | 名詞-普通名詞-サ変可能   | ROOT     |
+| し           | する         | AUX   | 動詞-非自立可能          | aux      |
+| た           | た           | AUX   | 助動詞                   | aux      |
+| 。           | 。           | PUNCT | 補助記号-句点            | punct    |
 
 ### Morphology 
 
@@ -255,6 +257,17 @@ Output:
 | $       | $     | false  | false     |                                                                                     |
 | 1       | d     | false  | false     | NumType = Card                                                                      |
 | billion | xxxx  | true   | false     | NumType = Card                                                                      |
+
+spaCy's yes/no attributes are available as Ruby-style predicates:
+
+| Class             | Predicates |
+|:------------------|:-----------|
+| `Token`, `Lexeme` | `alpha?`, `ascii?`, `digit?`, `lower?`, `upper?`, `title?`, `punct?`, `space?`, `bracket?`, `quote?`, `left_punct?`, `right_punct?`, `currency?`, `stopword?`, `oov?`, `vector?`, `number_like?`, `url_like?`, `email_like?` |
+| `Token`           | `sent_start?`, `sent_end?`, `head?`, `dep?`, `morph?`, `ancestor?(other)` |
+| `Doc`             | `vector?`, `annotation?(name)` |
+| `Span`            | `vector?` |
+
+`sent_start?` and `sent_end?` return `nil` when the sentence boundary is unknown.
 
 The original spaCy names also work, such as `token.is_stop` for `token.stopword?`.
 
@@ -385,7 +398,7 @@ require "terminal-table"
 
 nlp = Spacy::Language.new("ja_core_news_lg")
 
-sentence = "任天堂は1983年にファミコンを14,800円で発売した。"
+sentence = "ソニーは1979年にウォークマンを33,000円で発売した。"
 doc = nlp.read(sentence)
 
 rows = []
@@ -401,12 +414,12 @@ print table
 
 Output:
 
-| text       | start | end | label   |
-|:-----------|------:|----:|:--------|
-| 任天堂     | 0     | 3   | ORG     |
-| 1983年     | 4     | 9   | DATE    |
-| ファミコン | 10    | 15  | PRODUCT |
-| 14,800円   | 16    | 23  | MONEY   |
+| text         | start | end | label   |
+|:-------------|------:|----:|:--------|
+| ソニー       | 0     | 3   | ORG     |
+| 1979年       | 4     | 9   | DATE    |
+| ウォークマン | 10    | 16  | PRODUCT |
+| 33,000円     | 17    | 24  | MONEY   |
 
 ### Checking Availability of Word Vectors
 
@@ -463,7 +476,7 @@ Output:
 ```text
 Doc 1: I like salty fries and hamburgers.
 Doc 2: Fast food tastes very good.
-Similarity: 0.7687607012190486
+Similarity: 0.7687606811523438
 ```
 
 ### Similarity Calculation (Japanese)
@@ -486,7 +499,7 @@ Output:
 ```text
 doc1: 今日は雨ばっかり降って、嫌な天気ですね。
 doc2: あいにくの悪天候で残念です。
-Similarity: 0.8684192637149641
+Similarity: 0.8684192299842834
 ```
 
 ### Word Vector Calculation
@@ -522,18 +535,18 @@ puts table
 
 Output:
 
-| rank | text        | score              |
-|:-----|:------------|:-------------------|
-| 1    | FRANCE      | 0.8346999883651733 |
-| 2    | France      | 0.8346999883651733 |
-| 3    | france      | 0.8346999883651733 |
-| 4    | PARIS       | 0.7703999876976013 |
-| 5    | paris       | 0.7703999876976013 |
-| 6    | Paris       | 0.7703999876976013 |
-| 7    | TOULOUSE    | 0.6381999850273132 |
-| 8    | Toulouse    | 0.6381999850273132 |
-| 9    | toulouse    | 0.6381999850273132 |
-| 10   | marseille   | 0.6370999813079834 |
+| rank | text        | score  |
+|:-----|:------------|:-------|
+| 1    | FRANCE      | 0.8347 |
+| 2    | PARIS       | 0.7704 |
+| 3    | TOULOUSE    | 0.6382 |
+| 4    | MARSEILLE   | 0.6371 |
+| 5    | BORDEAUX    | 0.6096 |
+| 6    | PRAGUE      | 0.6075 |
+| 7    | SWITZERLAND | 0.6068 |
+| 8    | MONTREAL    | 0.6014 |
+| 9    | EUrope      | 0.599  |
+| 10   | LYON        | 0.5985 |
 
 
 ### Word Vector Calculation (Japanese)
@@ -569,18 +582,18 @@ puts table
 
 Output:
 
-| rank | text           | score              |
-|:-----|:---------------|:-------------------|
-| 1    | パリ           | 0.7376999855041504 |
-| 2    | フランス       | 0.7221999764442444 |
-| 3    | 東京           | 0.6697999835014343 |
-| 4    | ストラスブール | 0.631600022315979  |
-| 5    | リヨン         | 0.5939000248908997 |
-| 6    | Paris          | 0.574400007724762  |
-| 7    | ベルギー       | 0.5683000087738037 |
-| 8    | ニース         | 0.5679000020027161 |
-| 9    | アルザス       | 0.5644999742507935 |
-| 10   | 南仏           | 0.5547999739646912 |
+| rank | text           | score  |
+|:-----|:---------------|:-------|
+| 1    | パリ           | 0.7377 |
+| 2    | フランス       | 0.7222 |
+| 3    | 東京           | 0.6698 |
+| 4    | ストラスブール | 0.6316 |
+| 5    | リヨン         | 0.5939 |
+| 6    | Paris          | 0.5744 |
+| 7    | ベルギー       | 0.5683 |
+| 8    | ニース         | 0.5679 |
+| 9    | アルザス       | 0.5645 |
+| 10   | 南仏           | 0.5548 |
 
 ### Matcher
 

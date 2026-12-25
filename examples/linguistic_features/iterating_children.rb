@@ -22,4 +22,4 @@ end
 
 puts results
 
-# ["shift"]
+# shift
