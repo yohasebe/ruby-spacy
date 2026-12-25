@@ -46,8 +46,6 @@ Then, install [spaCy](https://spacy.io/). If you use `pip`, the following comman
 $ pip install spacy
 ```
 
-spaCy 3.8.21 or later is recommended. In versions 3.8.8 to 3.8.18, the rule-based lemmatizer gives wrong lemmas for many English verbs (e.g. "rides" → "rid").
-
 Install trained language models. For a starter, `en_core_web_sm` will be the most useful to conduct basic text processing in English. However, if you want to use advanced features of spaCy, such as named entity recognition or document similarity calculation, you should also install a larger model like `en_core_web_lg`.
 
 
