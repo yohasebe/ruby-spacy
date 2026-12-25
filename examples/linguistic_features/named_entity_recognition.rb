@@ -8,7 +8,7 @@ require "terminal-table"
 
 nlp = Spacy::Language.new("en_core_web_sm")
 
-sentence = "Apple is looking at buying U.K. startup for $1 billion"
+sentence = "Apple is looking at buying a U.K. startup for $1 billion"
 doc = nlp.read(sentence)
 
 headings = %w[text start end label]
@@ -25,6 +25,6 @@ puts table
 # | text       | start | end | label |
 # +------------+-------+-----+-------+
 # | Apple      | 0     | 5   | ORG   |
-# | U.K.       | 27    | 31  | GPE   |
-# | $1 billion | 44    | 54  | MONEY |
+# | U.K.       | 29    | 33  | GPE   |
+# | $1 billion | 46    | 56  | MONEY |
 # +------------+-------+-----+-------+

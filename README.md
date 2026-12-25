@@ -109,7 +109,7 @@ require "terminal-table"
 
 nlp = Spacy::Language.new("en_core_web_sm")
 
-doc = nlp.read("Apple is looking at buying U.K. startup for $1 billion")
+doc = nlp.read("Apple is looking at buying a U.K. startup for $1 billion")
 
 row = []
 
@@ -117,7 +117,7 @@ doc.each do |token|
   row << token.text
 end
 
-headings = [1,2,3,4,5,6,7,8,9,10]
+headings = [1,2,3,4,5,6,7,8,9,10,11,12]
 table = Terminal::Table.new rows: [row], headings: headings
 
 puts table
@@ -125,9 +125,9 @@ puts table
 
 Output:
 
-| 1     | 2  | 3       | 4  | 5      | 6    | 7       | 8   | 9 | 10 | 11      |
-|:-----:|:--:|:-------:|:--:|:------:|:----:|:-------:|:---:|:-:|:--:|:-------:|
-| Apple | is | looking | at | buying | U.K. | startup | for | $ | 1  | billion |
+| 1     | 2   | 3       | 4   | 5      | 6   | 7    | 8       | 9   | 10  | 11  | 12      |
+|:-----:|:---:|:-------:|:---:|:------:|:---:|:----:|:-------:|:---:|:---:|:---:|:-------:|
+| Apple | is  | looking | at  | buying | a   | U.K. | startup | for | $   | 1   | billion |
 
 ### Part-of-speech and Dependency
 
@@ -140,7 +140,7 @@ require "ruby-spacy"
 require "terminal-table"
 
 nlp = Spacy::Language.new("en_core_web_sm")
-doc = nlp.read("Apple is looking at buying U.K. startup for $1 billion")
+doc = nlp.read("Apple is looking at buying a U.K. startup for $1 billion")
 
 headings = ["text", "lemma", "pos", "tag", "dep"]
 rows = []
@@ -162,6 +162,7 @@ Output:
 | looking | look    | VERB  | VBG | ROOT     |
 | at      | at      | ADP   | IN  | prep     |
 | buying  | buy     | VERB  | VBG | pcomp    |
+| a       | a       | DET   | DT  | det      |
 | U.K.    | U.K.    | PROPN | NNP | dobj     |
 | startup | startup | NOUN  | NN  | advcl    |
 | for     | for     | ADP   | IN  | prep     |
@@ -221,7 +222,7 @@ require "ruby-spacy"
 require "terminal-table"
 
 nlp = Spacy::Language.new("en_core_web_sm")
-doc = nlp.read("Apple is looking at buying U.K. startup for $1 billion")
+doc = nlp.read("Apple is looking at buying a U.K. startup for $1 billion")
 
 headings = ["text", "shape", "alpha?", "stopword?", "morphology"]
 rows = []
@@ -240,19 +241,20 @@ puts table
 
 Output:
 
-| text    | shape | alpha?   | stopword? | morphology                                                                          |
-|:--------|:------|:---------|:----------|:------------------------------------------------------------------------------------|
-| Apple   | Xxxxx | true     | false   | NounType = Prop<br />Number = Sing                                                  |
-| is      | xx    | true     | true    | Mood = Ind<br />Number = Sing<br />Person = 3<br />Tense = Pres<br />VerbForm = Fin |
-| looking | xxxx  | true     | false   | Aspect = Prog<br />Tense = Pres<br />VerbForm = Part                                |
-| at      | xx    | true     | true    |                                                                                     |
-| buying  | xxxx  | true     | false   | Aspect = Prog<br />Tense = Pres<br />VerbForm = Part                                |
-| U.K.    | X.X.  | false    | false   | NounType = Prop<br />Number = Sing                                                  |
-| startup | xxxx  | true     | false   | Number = Sing                                                                       |
-| for     | xxx   | true     | true    |                                                                                     |
-| $       | $     | false    | false   |                                                                                     |
-| 1       | d     | false    | false   | NumType = Card                                                                      |
-| billion | xxxx  | true     | false   | NumType = Card                                                                      |
+| text    | shape | alpha? | stopword? | morphology                                                                          |
+|:--------|:------|:-------|:----------|:------------------------------------------------------------------------------------|
+| Apple   | Xxxxx | true   | false     | Number = Sing                                                                       |
+| is      | xx    | true   | true      | Mood = Ind<br />Number = Sing<br />Person = 3<br />Tense = Pres<br />VerbForm = Fin |
+| looking | xxxx  | true   | false     | Aspect = Prog<br />Tense = Pres<br />VerbForm = Part                                |
+| at      | xx    | true   | true      |                                                                                     |
+| buying  | xxxx  | true   | false     | Aspect = Prog<br />Tense = Pres<br />VerbForm = Part                                |
+| a       | x     | true   | true      | Definite = Ind<br />PronType = Art                                                  |
+| U.K.    | X.X.  | false  | false     | Number = Sing                                                                       |
+| startup | xxxx  | true   | false     | Number = Sing                                                                       |
+| for     | xxx   | true   | true      |                                                                                     |
+| $       | $     | false  | false     |                                                                                     |
+| 1       | d     | false  | false     | NumType = Card                                                                      |
+| billion | xxxx  | true   | false     | NumType = Card                                                                      |
 
 The original spaCy names also work, such as `token.is_stop` for `token.stopword?`.
 
@@ -352,7 +354,7 @@ require "ruby-spacy"
 require "terminal-table"
 
 nlp = Spacy::Language.new("en_core_web_sm")
-doc =nlp.read("Apple is looking at buying U.K. startup for $1 billion")
+doc =nlp.read("Apple is looking at buying a U.K. startup for $1 billion")
 
 rows = []
 
@@ -370,8 +372,8 @@ Output:
 | text       | start_char | end_char | label |
 |:-----------|-----------:|---------:|:------|
 | Apple      | 0          | 5        | ORG   |
-| U.K.       | 27         | 31       | GPE   |
-| $1 billion | 44         | 54       | MONEY |
+| U.K.       | 29         | 33       | GPE   |
+| $1 billion | 46         | 56       | MONEY |
 
 ### Named Entity Recognition (Japanese)
 

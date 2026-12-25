@@ -7,7 +7,7 @@ require "ruby-spacy"
 require "terminal-table"
 
 nlp = Spacy::Language.new("en_core_web_sm")
-doc = nlp.read("Apple is looking at buying U.K. startup for $1 billion")
+doc = nlp.read("Apple is looking at buying a U.K. startup for $1 billion")
 
 headings = %w[text lemma pos tag dep shape alpha? stopword?]
 rows = []
@@ -27,6 +27,7 @@ puts table
 # | looking | look    | VERB  | VBG | ROOT     | xxxx  | true   | false     |
 # | at      | at      | ADP   | IN  | prep     | xx    | true   | true      |
 # | buying  | buy     | VERB  | VBG | pcomp    | xxxx  | true   | false     |
+# | a       | a       | DET   | DT  | det      | x     | true   | true      |
 # | U.K.    | U.K.    | PROPN | NNP | dobj     | X.X.  | false  | false     |
 # | startup | startup | NOUN  | NN  | advcl    | xxxx  | true   | false     |
 # | for     | for     | ADP   | IN  | prep     | xxx   | true   | true      |

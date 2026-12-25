@@ -7,7 +7,7 @@ require "ruby-spacy"
 require "terminal-table"
 
 nlp = Spacy::Language.new("en_core_web_sm")
-doc = nlp.read("Apple is looking at buying U.K. startup for $1 billion")
+doc = nlp.read("Apple is looking at buying a U.K. startup for $1 billion")
 
 headings = %w[text shape alpha? stopword? morphology]
 rows = []
@@ -26,8 +26,7 @@ puts table
 # +---------+-------+--------+-----------+-----------------+
 # | text    | shape | alpha? | stopword? | morphology      |
 # +---------+-------+--------+-----------+-----------------+
-# | Apple   | Xxxxx | true   | false     | NounType = Prop |
-# |         |       |        |           | Number = Sing   |
+# | Apple   | Xxxxx | true   | false     | Number = Sing   |
 # | is      | xx    | true   | true      | Mood = Ind      |
 # |         |       |        |           | Number = Sing   |
 # |         |       |        |           | Person = 3      |
@@ -40,8 +39,9 @@ puts table
 # | buying  | xxxx  | true   | false     | Aspect = Prog   |
 # |         |       |        |           | Tense = Pres    |
 # |         |       |        |           | VerbForm = Part |
-# | U.K.    | X.X.  | false  | false     | NounType = Prop |
-# |         |       |        |           | Number = Sing   |
+# | a       | x     | true   | true      | Definite = Ind  |
+# |         |       |        |           | PronType = Art  |
+# | U.K.    | X.X.  | false  | false     | Number = Sing   |
 # | startup | xxxx  | true   | false     | Number = Sing   |
 # | for     | xxx   | true   | true      |                 |
 # | $       | $     | false  | false     |                 |
