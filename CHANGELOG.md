@@ -1,5 +1,9 @@
 # Change Log
 
+## Unreleased
+### Changed
+- Loading a model or processing text on a thread other than the one that loaded ruby-spacy raises a `ThreadError` instead of hanging or crashing the process
+
 ## 0.9.0 - 2026-12-25
 ### Added
 - Ruby-style predicates in `Token` and `Lexeme` — `stopword?`, `alpha?`, `number_like?`, and others for spaCy's `is_*`, `has_*`, and `like_*`

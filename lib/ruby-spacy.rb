@@ -26,6 +26,10 @@ module Spacy
     raise
   end
 
+  # The thread that initialized PyCall; the only one that can run spaCy
+  PYTHON_THREAD = Thread.current
+  private_constant :PYTHON_THREAD
+
   Builtins = PyCall.import_module("builtins")
 
   # Python `spacy` module
@@ -189,6 +193,16 @@ module Spacy
     r.is_a?(String) && r.start_with?(INT_PREFIX) ? r.delete_prefix(INT_PREFIX).to_i : r
   end
 
+  # Raises an error on a thread where running spaCy would hang or crash the
+  # process.
+  # @api private
+  def self.check_thread
+    return if Thread.current == PYTHON_THREAD
+
+    raise ThreadError, "spaCy must run on the thread that loaded ruby-spacy, usually the main thread; " \
+                       "in web apps and background jobs, run it in a separate process"
+  end
+
   # {Token} method names whose Python attribute has a different name
   TOKEN_ATTRIBUTES = {
     to_s: "text",
@@ -287,6 +301,7 @@ module Spacy
     # @param py_doc [Object] an instance of Python `Doc` class
     # @param text [String] the text string to be analyzed
     def initialize(nlp, py_doc: nil, text: nil, max_retrial: MAX_RETRIAL)
+      Spacy.check_thread if py_doc.nil?
       @py_nlp = nlp
       retrial = 0
       begin
@@ -449,6 +464,7 @@ module Spacy
     #   bytes = File.binread("doc.bin")
     #   doc = Spacy::Doc.from_bytes(nlp, bytes)
     def self.from_bytes(nlp, byte_string)
+      Spacy.check_thread
       py_doc = nlp.py_nlp.call("").from_bytes(Spacy.py_bytes(byte_string))
       new(nlp.py_nlp, py_doc: py_doc)
     end
@@ -848,6 +864,7 @@ module Spacy
         raise ArgumentError, "Invalid model name: #{model.inspect}"
       end
 
+      Spacy.check_thread
       retrial = 0
       begin
         @py_nlp = PyHelpers.load_with_timeout(model, timeout)
@@ -949,6 +966,7 @@ module Spacy
     # @yield [Doc] each processed doc
     # @return [Array<Doc>, nil] the docs, or nil when a block is given
     def pipe(texts, disable: [], batch_size: 50, &block)
+      Spacy.check_thread
       Spacy.wrap_docs(@py_nlp, @py_nlp.pipe(texts, disable: disable, batch_size: batch_size), &block)
     end
 
@@ -1075,6 +1093,7 @@ module Spacy
     # @param doc [Doc] an {Doc} instance
     # @return [Array<Hash{:match_id => Integer, :start_index => Integer, :end_index => Integer, :label => String}>] the id of the matched pattern, the starting position, the end position, and the label string of the matched pattern
     def match(doc)
+      Spacy.check_thread
       PyCall::List.call(PyHelpers.matcher_matches(@py_matcher, doc.py_doc)).map do |py_match|
         { match_id: py_match[0].to_i, start_index: py_match[1], end_index: py_match[2] - 1, label: py_match[3] }
       end
@@ -1108,6 +1127,7 @@ module Spacy
     # @example Add product names
     #   matcher.add("PRODUCT", ["iPhone", "MacBook Pro", "iPad"])
     def add(label, phrases)
+      Spacy.check_thread
       patterns = phrases.map { |phrase| @nlp.py_nlp.call(phrase) }
       @py_matcher.add(label, patterns)
     end
@@ -1119,6 +1139,7 @@ module Spacy
     #   matches = matcher.match(doc)
     #   matches.each { |span| puts "#{span.text} => #{span.label}" }
     def match(doc)
+      Spacy.check_thread
       py_matches = @py_matcher.call(doc.py_doc, as_spans: true)
       PyCall::List.call(py_matches).map { |py_span| Span.new(doc, py_span: py_span) }
     end
@@ -1347,6 +1368,7 @@ module Spacy
     # @yield [Doc] each restored doc
     # @return [Array<Doc>, nil] the docs, or nil when a block is given
     def docs(nlp, &block)
+      Spacy.check_thread
       Spacy.wrap_docs(nlp.py_nlp, @py_doc_bin.get_docs(nlp.py_nlp.vocab), &block)
     end
 

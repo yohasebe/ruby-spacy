@@ -1070,7 +1070,7 @@ See `examples/llm/` for complete scripts, including a spaCy-vs-LLM NER compariso
 
 ### Thread Safety
 
-Use spaCy only on the thread that initialized PyCall, usually the main thread, where you run `require "ruby-spacy"`. Loading a model or processing text on another thread can hang or crash the process. The `timeout:` option does not prevent this.
+Use spaCy only on the thread that initialized PyCall, usually the main thread, where you run `require "ruby-spacy"`. Loading a model or processing text on another thread raises a `ThreadError`. Other calls, such as reading token attributes, can crash the process there.
 
 In web apps and background jobs, such as Puma and Sidekiq, run spaCy in a separate process.
 
