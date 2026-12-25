@@ -1070,11 +1070,9 @@ See `examples/llm/` for complete scripts, including a spaCy-vs-LLM NER compariso
 
 ### Thread Safety
 
-All spaCy calls must be made from the same thread that initialized PyCall (normally the main thread). Calling the spaCy pipeline from another thread — e.g. `nlp.read(text)` inside a `Thread.new` block, a Rails multi-threaded server, or a Sidekiq worker — will hang the entire process.
+Use spaCy only on the thread that initialized PyCall, usually the main thread, where you run `require "ruby-spacy"`. Loading a model or processing text on another thread can hang or crash the process. The `timeout:` option does not prevent this.
 
-Note that attribute access (such as `nlp.pipe_names`) works from other threads, so the failure mode is not obvious: the process only freezes when the pipeline actually runs. The root cause is currently unknown (it is specific to spaCy pipeline execution; other GIL-releasing Python calls work fine from other threads).
-
-If you need concurrent processing, serialize all Python calls onto a single dedicated thread, for example with a worker thread and a queue.
+In web apps and background jobs, such as Puma and Sidekiq, run spaCy in a separate process.
 
 ### Setting a Timeout
 
